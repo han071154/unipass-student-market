@@ -1,0 +1,66 @@
+class OrderModel {
+  final String id;
+  final String textbookId;
+  final String buyerId;
+  final String sellerId;
+  final int amount;
+  final String paymentMethod;
+  final String paymentStatus;
+  final String? checkoutUrl;
+  final String? qrCode;
+  final String orderStatus;
+  final String? meetupLocation;
+  final DateTime? createdAt;
+  final String? textbookTitle;
+  final String? textbookImage;
+  final String? sellerName;
+  final String? buyerName;
+
+  OrderModel({
+    required this.id,
+    required this.textbookId,
+    required this.buyerId,
+    required this.sellerId,
+    required this.amount,
+    required this.paymentMethod,
+    required this.paymentStatus,
+    this.checkoutUrl,
+    this.qrCode,
+    required this.orderStatus,
+    this.meetupLocation,
+    this.createdAt,
+    this.textbookTitle,
+    this.textbookImage,
+    this.sellerName,
+    this.buyerName,
+  });
+
+  factory OrderModel.fromJson(Map<String, dynamic> json) {
+    final textbook = json['textbook'] as Map<String, dynamic>?;
+    final seller = json['seller'] as Map<String, dynamic>?;
+    final buyer = json['buyer'] as Map<String, dynamic>?;
+    final images = textbook?['image_urls'] as List?;
+
+    return OrderModel(
+      id: json['id']?.toString() ?? '',
+      textbookId: json['textbook_id']?.toString() ?? '',
+      buyerId: json['buyer_id']?.toString() ?? '',
+      sellerId: json['seller_id']?.toString() ?? '',
+      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      paymentMethod: json['payment_method']?.toString() ?? 'cod',
+      paymentStatus: json['payment_status']?.toString() ?? 'pending',
+      checkoutUrl: json['checkout_url']?.toString(),
+      qrCode: json['qr_code']?.toString(),
+      orderStatus: json['order_status']?.toString() ?? 'pending',
+      meetupLocation: json['meetup_location']?.toString(),
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
+          : null,
+      textbookTitle: textbook?['title']?.toString(),
+      textbookImage:
+          (images != null && images.isNotEmpty) ? images.first.toString() : null,
+      sellerName: seller?['full_name']?.toString(),
+      buyerName: buyer?['full_name']?.toString(),
+    );
+  }
+}
