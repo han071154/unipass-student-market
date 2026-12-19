@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../config/app_theme.dart';
 import '../../models/textbook_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/textbook_provider.dart';
 import '../../services/chat_realtime_service.dart';
 import '../../services/order_service.dart';
+import '../../services/textbook_service.dart';
 import '../../widgets/rating_stars.dart';
+import '../../widgets/status_badge.dart';
 import '../auth/login_screen.dart';
 import '../chat/chat_room_screen.dart';
 import '../profile/user_rating_screen.dart';
@@ -24,6 +27,7 @@ class BookDetailScreen extends StatefulWidget {
 
 class _BookDetailScreenState extends State<BookDetailScreen> {
   final _orderService = OrderService();
+  final _bookService = TextbookService();
   bool _isOrdering = false;
 
   void _openZoomViewer(List<String> urls, int initialIndex) {
@@ -34,15 +38,121 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           appBar: AppBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
+            shape: const Border(),
           ),
           body: PageView.builder(
             controller: PageController(initialPage: initialIndex),
             itemCount: urls.length,
             itemBuilder: (_, i) => InteractiveViewer(
-              child: Center(
-                child: CachedNetworkImage(imageUrl: urls[i]),
-              ),
+              child: Center(child: CachedNetworkImage(imageUrl: urls[i])),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openReportSheet() async {
+    final user = context.read<AuthProvider>().user;
+    if (user == null) {
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const LoginScreen()));
+      return;
+    }
+
+    const reasons = [
+      'Tin rác / Shop quảng cáo công nghiệp',
+      'Lừa đảo / Giá ảo',
+      'Nội dung không phù hợp',
+      'Sản phẩm đã bán nhưng chưa gỡ',
+    ];
+    String selected = reasons.first;
+    final detailCtrl = TextEditingController();
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Báo cáo tin vi phạm',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              ...reasons.map((r) => RadioListTile<String>(
+                    value: r,
+                    groupValue: selected,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(r, style: const TextStyle(fontSize: 14)),
+                    activeColor: AppTheme.accentRose,
+                    onChanged: (v) => setSheetState(() => selected = v!),
+                  )),
+              TextField(
+                controller: detailCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Mô tả thêm (tuỳ chọn)...',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Hủy'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.accentRose,
+                      ),
+                      onPressed: () async {
+                        try {
+                          await _bookService.reportTextbook(
+                            textbookId: widget.textbook.id,
+                            reason: selected,
+                            details: detailCtrl.text,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Đã gửi báo cáo tới Cộng tác viên kiểm duyệt.'),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Lỗi gửi báo cáo: $e')),
+                            );
+                          }
+                        }
+                      },
+                      child: const Text('Gửi báo cáo'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -60,7 +170,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chốt đơn thành công!')),
+        SnackBar(
+          content: Text(
+            paymentMethod == 'payos'
+                ? 'Đã tạo đơn chờ thanh toán PayOS. Vui lòng hoàn tất chuyển khoản!'
+                : 'Đặt đơn COD thành công!',
+          ),
+        ),
       );
 
       if (paymentMethod == 'payos' &&
@@ -85,6 +201,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   void _openOrderDialog() {
     showModalBottomSheet(
       context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -92,13 +211,13 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Chọn phương thức chốt đơn',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              'Chọn hình thức chốt đơn',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             ElevatedButton.icon(
               icon: const Icon(Icons.handshake_outlined),
-              label: const Text('Giao dịch trực tiếp tại trường (COD)'),
+              label: const Text('Giao dịch trực tiếp (COD)'),
               onPressed: () {
                 Navigator.pop(ctx);
                 _placeOrder('cod');
@@ -107,12 +226,19 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             if (!widget.textbook.isExchange) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                icon: const Icon(Icons.qr_code_2_rounded),
-                label: const Text('Chuyển khoản QR tự động (PayOS)'),
+                icon: const Icon(Icons.qr_code_2_rounded,
+                    color: AppTheme.modPrimary),
+                label: const Text('Chuyển khoản QR PayOS (Sàn giữ hộ)'),
                 onPressed: () {
                   Navigator.pop(ctx);
                   _placeOrder('payos');
                 },
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Lưu ý: Sàn thu phí dịch vụ 5% khi giải ngân cho người bán. Tiền chỉ được giữ hộ sau khi bạn chuyển khoản thành công.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                textAlign: TextAlign.center,
               ),
             ],
           ],
@@ -130,24 +256,24 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     final currencyFmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
     final isOwner = currentUser?.id == book.sellerId;
 
-    final statusLabel = book.status == 'available'
-        ? 'Còn hàng'
-        : (book.status == 'reserved' ? 'Đang giữ chỗ' : 'Đã bán');
-    final statusColor =
-        book.status == 'available' ? Colors.green : Colors.orange;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chi tiết sản phẩm'),
         actions: [
           IconButton(
             icon: Icon(
-              isFav ? Icons.favorite : Icons.favorite_border,
-              color: isFav ? Colors.red : null,
+              isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: isFav ? AppTheme.accentRose : null,
             ),
             tooltip: 'Lưu tin yêu thích',
             onPressed: () => bookProvider.toggleFavorite(book.id),
           ),
+          if (!isOwner)
+            IconButton(
+              icon: const Icon(Icons.flag_outlined),
+              tooltip: 'Báo cáo tin vi phạm',
+              onPressed: _openReportSheet,
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -155,7 +281,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 270,
+              height: 290,
               width: double.infinity,
               child: book.imageUrls.isNotEmpty
                   ? PageView.builder(
@@ -169,8 +295,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       ),
                     )
                   : Container(
-                      color: Colors.grey.shade200,
-                      child: const Icon(Icons.menu_book_rounded, size: 72),
+                      color: const Color(0xFFF1F5F9),
+                      child: const Icon(Icons.menu_book_rounded,
+                          size: 72, color: AppTheme.textSecondary),
                     ),
             ),
             Padding(
@@ -180,59 +307,54 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                 children: [
                   Row(
                     children: [
+                      StatusBadge(code: book.status),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.12),
+                          color: const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          statusLabel,
-                          style: TextStyle(
-                            color: statusColor.shade700,
+                          'Độ mới ${book.conditionPercent}%',
+                          style: const TextStyle(
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            fontSize: 12,
+                            color: Color(0xFF475569),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Chip(
-                        label: Text('Độ mới ${book.conditionPercent}%'),
-                        visualDensity: VisualDensity.compact,
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     book.title,
                     style: const TextStyle(
                       fontSize: 20,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   if (book.isExchange)
                     Text(
                       'Trao đổi: ${book.exchangeTarget ?? 'Thương lượng'}',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.orange.shade800,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.modPrimary,
                       ),
                     )
                   else
                     Text(
                       currencyFmt.format(book.price),
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.userPrimary,
                       ),
                     ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -247,50 +369,63 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                         Chip(label: Text('Hẹn gặp: ${book.campusLocation}')),
                     ],
                   ),
-                  const Divider(height: 28),
+                  const SizedBox(height: 16),
                   if (book.seller != null)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(child: Icon(Icons.person)),
-                      title: Text(book.seller!.fullName),
-                      subtitle: Row(
-                        children: [
-                          RatingStars(
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFFD1FAE5),
+                          child: Icon(Icons.person, color: Color(0xFF065F46)),
+                        ),
+                        title: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                book.seller!.fullName,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            AccountBadge(
+                              accountType: book.seller!.accountType,
+                              isVerified: book.seller!.isVerified,
+                            ),
+                          ],
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: RatingStars(
                             rating: book.seller!.ratingAvg,
                             reviewCount: book.seller!.ratingCount,
                           ),
-                          if (book.seller!.university != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                book.seller!.university!,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  UserRatingScreen(userId: book.seller!.id),
                             ),
-                          ],
-                        ],
+                          );
+                        },
                       ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                UserRatingScreen(userId: book.seller!.id),
-                          ),
-                        );
-                      },
                     ),
-                  const Divider(height: 24),
+                  const SizedBox(height: 18),
                   const Text(
                     'Mô tả chi tiết',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     book.description?.isNotEmpty == true
                         ? book.description!
                         : 'Người bán chưa thêm mô tả chi tiết.',
-                    style: const TextStyle(height: 1.5),
+                    style: const TextStyle(
+                      height: 1.5,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -300,68 +435,71 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       ),
       bottomNavigationBar: isOwner
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.chat_bubble_outline),
-                        label: const Text('Nhắn tin'),
-                        onPressed: () async {
-                          if (currentUser == null) {
-                            await Navigator.of(context).push(
+          : Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppTheme.borderLight)),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.chat_bubble_outline_rounded),
+                          label: const Text('Nhắn tin'),
+                          onPressed: () async {
+                            if (currentUser == null) {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => const LoginScreen()),
+                              );
+                              return;
+                            }
+                            final roomId = ChatRealtimeService.buildRoomId(
+                              currentUser.id,
+                              book.sellerId,
+                              textbookId: book.id,
+                            );
+                            Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => const LoginScreen(),
+                                builder: (_) => ChatRoomScreen(
+                                  roomId: roomId,
+                                  peerId: book.sellerId,
+                                  peerName:
+                                      book.seller?.fullName ?? 'Người bán',
+                                  textbook: book,
+                                ),
                               ),
                             );
-                            return;
-                          }
-                          final roomId = ChatRealtimeService.buildRoomId(
-                            currentUser.id,
-                            book.sellerId,
-                            textbookId: book.id,
-                          );
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ChatRoomScreen(
-                                roomId: roomId,
-                                peerId: book.sellerId,
-                                peerName:
-                                    book.seller?.fullName ?? 'Người bán',
-                                textbook: book,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed:
-                            (book.status == 'available' && !_isOrdering)
-                                ? () async {
-                                    if (currentUser == null) {
-                                      await Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => const LoginScreen(),
-                                        ),
-                                      );
-                                      return;
-                                    }
-                                    _openOrderDialog();
-                                  }
-                                : null,
-                        child: Text(
-                          book.status == 'available'
-                              ? 'Chốt đơn'
-                              : statusLabel,
+                          },
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: (book.status == 'available' && !_isOrdering)
+                              ? () async {
+                                  if (currentUser == null) {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                          builder: (_) => const LoginScreen()),
+                                    );
+                                    return;
+                                  }
+                                  _openOrderDialog();
+                                }
+                              : null,
+                          child: Text(
+                            book.status == 'available'
+                                ? 'Chốt đơn'
+                                : StatusBadge.resolve(book.status).label,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

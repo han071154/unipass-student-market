@@ -56,65 +56,36 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Hero Gradient Header
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                24,
-                MediaQuery.of(context).padding.top + 36,
-                24,
-                36,
-              ),
-              decoration: const BoxDecoration(
-                gradient: AppTheme.primaryGradient,
-                borderRadius: BorderRadius.vertical(
-                  bottom: Radius.circular(36),
+      appBar: AppBar(title: const Text('Đăng nhập')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.userSoft,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Icon(
+                  Icons.school_rounded,
+                  size: 44,
+                  color: AppTheme.userPrimary,
                 ),
               ),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.school_rounded,
-                      size: 52,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'UniPass Market',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Chợ trao đổi đồ cũ & giáo trình sinh viên',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 12),
+              const Text(
+                'UniPass Market',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
               ),
-            ),
-            // Card Form Đăng nhập
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-              child: Card(
-                elevation: 4,
-                shadowColor: AppTheme.primaryColor.withValues(alpha: 0.12),
+              const SizedBox(height: 4),
+              const Text(
+                'Chợ đồ cũ & giáo trình sinh viên',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+              ),
+              const SizedBox(height: 24),
+              Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Form(
@@ -122,20 +93,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'Đăng nhập tài khoản',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
                         TextFormField(
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
                           decoration: const InputDecoration(
-                            labelText: 'Email sinh viên',
+                            labelText: 'Email',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
                           validator: (v) => (v == null || !v.contains('@'))
@@ -152,8 +114,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscure
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
                               ),
                               onPressed: () =>
                                   setState(() => _obscure = !_obscure),
@@ -163,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? 'Tối thiểu 6 ký tự'
                               : null,
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 18),
                         ElevatedButton(
                           onPressed: auth.isAnyLoading ? null : _submit,
                           child: auth.isLoading
@@ -177,56 +139,43 @@ class _LoginScreenState extends State<LoginScreen> {
                                 )
                               : const Text('Đăng nhập'),
                         ),
-                        const SizedBox(height: 16),
-                        Row(
+                        const SizedBox(height: 14),
+                        const Row(
                           children: [
-                            const Expanded(child: Divider()),
+                            Expanded(child: Divider()),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              child: Text(
-                                'Hoặc',
-                                style: TextStyle(color: Colors.grey.shade600),
-                              ),
+                              padding: EdgeInsets.symmetric(horizontal: 12),
+                              child: Text('Hoặc',
+                                  style:
+                                      TextStyle(color: AppTheme.textSecondary)),
                             ),
-                            const Expanded(child: Divider()),
+                            Expanded(child: Divider()),
                           ],
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         OutlinedButton.icon(
                           onPressed: auth.isAnyLoading ? null : _loginGoogle,
                           icon: auth.isGoogleLoading
                               ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
+                                  height: 18,
+                                  width: 18,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 )
-                              : const Icon(
-                                  Icons.g_mobiledata_rounded,
-                                  size: 28,
-                                  color: Colors.redAccent,
-                                ),
+                              : const Icon(Icons.g_mobiledata_rounded,
+                                  size: 28, color: Colors.redAccent),
                           label: Text(
                             auth.isGoogleLoading
                                 ? 'Đang mở Google...'
                                 : 'Đăng nhập bằng Google',
                           ),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            side: BorderSide(color: Colors.grey.shade300),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         TextButton(
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => const RegisterScreen(),
-                              ),
+                                  builder: (_) => const RegisterScreen()),
                             );
                           },
                           child: const Text(
@@ -239,8 +188,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

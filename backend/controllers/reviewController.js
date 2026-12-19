@@ -2,7 +2,7 @@ const { getSupabaseClient } = require('../config/supabase');
 
 /**
  * POST /api/reviews
- * Đánh giá sao & độ uy tín người bán sau khi đơn hàng hoàn tất
+ * Cả người mua và người bán đều có thể đánh giá nhau sau khi đơn hàng completed
  */
 async function createReview(req, res, next) {
   try {
@@ -39,26 +39,30 @@ async function createReview(req, res, next) {
       });
     }
 
-    if (order.buyer_id !== req.user.id) {
+    const isBuyer = order.buyer_id === req.user.id;
+    const isSeller = order.seller_id === req.user.id;
+    if (!isBuyer && !isSeller) {
       return res.status(403).json({
         success: false,
-        message: 'Chỉ người mua của đơn hàng mới có thể đánh giá.',
+        message: 'Chỉ người mua hoặc người bán của đơn hàng mới có thể đánh giá.',
       });
     }
 
     if (order.order_status !== 'completed') {
       return res.status(400).json({
         success: false,
-        message: 'Chỉ có thể đánh giá sau khi đã xác nhận nhận sách.',
+        message: 'Chỉ có thể đánh giá sau khi đơn hàng đã hoàn tất.',
       });
     }
+
+    const reviewee_id = isBuyer ? order.seller_id : order.buyer_id;
 
     const { data: review, error: insertErr } = await supabase
       .from('reviews')
       .insert({
         order_id,
         reviewer_id: req.user.id,
-        reviewee_id: order.seller_id,
+        reviewee_id,
         rating: numericRating,
         comment: comment ? comment.trim() : null,
       })
@@ -95,7 +99,9 @@ async function getUserReviews(req, res, next) {
 
     const { data: user, error: userErr } = await supabase
       .from('users')
-      .select('id, full_name, university, avatar_url, rating_avg, rating_count')
+      .select(
+        'id, full_name, account_type, university, area, is_verified, avatar_url, rating_avg, rating_count'
+      )
       .eq('id', userId)
       .maybeSingle();
 
@@ -111,7 +117,7 @@ async function getUserReviews(req, res, next) {
       .from('reviews')
       .select(`
         *,
-        reviewer:users!reviews_reviewer_id_fkey (id, full_name, avatar_url)
+        reviewer:users!reviews_reviewer_id_fkey (id, full_name, account_type, is_verified, avatar_url)
       `)
       .eq('reviewee_id', userId)
       .order('created_at', { ascending: false });

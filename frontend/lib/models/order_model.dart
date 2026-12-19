@@ -9,6 +9,7 @@ class OrderModel {
   final String paymentMethod;
   final String paymentStatus;
   final String payoutStatus;
+  final String? payoutTxCode;
   final String? checkoutUrl;
   final String? qrCode;
   final String orderStatus;
@@ -17,6 +18,8 @@ class OrderModel {
   final String? textbookTitle;
   final String? textbookImage;
   final String? sellerName;
+  final String? sellerBankName;
+  final String? sellerBankAccountNumber;
   final String? buyerName;
 
   OrderModel({
@@ -30,6 +33,7 @@ class OrderModel {
     required this.paymentMethod,
     required this.paymentStatus,
     this.payoutStatus = 'none',
+    this.payoutTxCode,
     this.checkoutUrl,
     this.qrCode,
     required this.orderStatus,
@@ -38,8 +42,16 @@ class OrderModel {
     this.textbookTitle,
     this.textbookImage,
     this.sellerName,
+    this.sellerBankName,
+    this.sellerBankAccountNumber,
     this.buyerName,
   });
+
+  bool get sellerHasBank =>
+      sellerBankName != null &&
+      sellerBankName!.isNotEmpty &&
+      sellerBankAccountNumber != null &&
+      sellerBankAccountNumber!.isNotEmpty;
 
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     final textbook = json['textbook'] as Map<String, dynamic>?;
@@ -58,9 +70,10 @@ class OrderModel {
       paymentMethod: json['payment_method']?.toString() ?? 'cod',
       paymentStatus: json['payment_status']?.toString() ?? 'pending',
       payoutStatus: json['payout_status']?.toString() ?? 'none',
+      payoutTxCode: json['payout_tx_code']?.toString(),
       checkoutUrl: json['checkout_url']?.toString(),
       qrCode: json['qr_code']?.toString(),
-      orderStatus: json['order_status']?.toString() ?? 'pending',
+      orderStatus: json['order_status']?.toString() ?? 'pending_payment',
       meetupLocation: json['meetup_location']?.toString(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
@@ -69,6 +82,8 @@ class OrderModel {
       textbookImage:
           (images != null && images.isNotEmpty) ? images.first.toString() : null,
       sellerName: seller?['full_name']?.toString(),
+      sellerBankName: seller?['bank_name']?.toString(),
+      sellerBankAccountNumber: seller?['bank_account_number']?.toString(),
       buyerName: buyer?['full_name']?.toString(),
     );
   }

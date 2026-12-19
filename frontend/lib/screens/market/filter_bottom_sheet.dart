@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_theme.dart';
 import '../../providers/textbook_provider.dart';
 
 class FilterBottomSheet extends StatefulWidget {
@@ -11,9 +12,12 @@ class FilterBottomSheet extends StatefulWidget {
 
 class _FilterBottomSheetState extends State<FilterBottomSheet> {
   String? _category;
+  String? _accountType;
+  bool _verifiedOnly = false;
   String _sort = 'newest';
   int _minCondition = 50;
   final _universityCtrl = TextEditingController();
+  final _areaCtrl = TextEditingController();
   final _minPriceCtrl = TextEditingController();
   final _maxPriceCtrl = TextEditingController();
 
@@ -22,9 +26,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     super.initState();
     final p = context.read<TextbookProvider>();
     _category = p.category;
+    _accountType = p.accountType;
+    _verifiedOnly = p.verifiedOnly;
     _sort = p.sort;
     _minCondition = p.minCondition ?? 50;
     _universityCtrl.text = p.university ?? '';
+    _areaCtrl.text = p.area ?? '';
     _minPriceCtrl.text = p.minPrice?.toString() ?? '';
     _maxPriceCtrl.text = p.maxPrice?.toString() ?? '';
   }
@@ -32,6 +39,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   @override
   void dispose() {
     _universityCtrl.dispose();
+    _areaCtrl.dispose();
     _minPriceCtrl.dispose();
     _maxPriceCtrl.dispose();
     super.dispose();
@@ -44,15 +52,22 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
       'textbook': 'Giáo trình',
       'dorm': 'Đồ trọ',
       'electronics': 'Điện tử',
-      'stationery': 'Dụng cụ học tập',
+      'stationery': 'Dụng cụ',
       'other': 'Khác',
+    };
+
+    final accountTypes = {
+      null: 'Tất cả người bán',
+      'student': 'Sinh viên',
+      'alumni': 'Cựu SV',
+      'general': 'Người dùng ngoài',
     };
 
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
-        top: 20,
+        top: 16,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -60,29 +75,77 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Bộ lọc sản phẩm',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
             ),
             const SizedBox(height: 14),
+            const Text(
+              'Bộ lọc nâng cao',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 14),
+            const Text('Danh mục',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              children: categories.entries.map((entry) {
+              children: categories.entries.map((e) {
                 return ChoiceChip(
-                  label: Text(entry.value),
-                  selected: _category == entry.key,
-                  onSelected: (_) => setState(() => _category = entry.key),
+                  label: Text(e.value),
+                  selected: _category == e.key,
+                  selectedColor: AppTheme.userSoft,
+                  onSelected: (_) => setState(() => _category = e.key),
                 );
               }).toList(),
             ),
             const SizedBox(height: 14),
-            TextField(
-              controller: _universityCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Trường Đại học',
-                hintText: 'VD: ĐH Bách Khoa, UEH...',
-              ),
+            const Text('Đối tượng người bán',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: accountTypes.entries.map((e) {
+                return ChoiceChip(
+                  label: Text(e.value),
+                  selected: _accountType == e.key,
+                  selectedColor: AppTheme.userSoft,
+                  onSelected: (_) => setState(() => _accountType = e.key),
+                );
+              }).toList(),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Chỉ xem tài khoản đã xác thực',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+              value: _verifiedOnly,
+              activeThumbColor: AppTheme.userPrimary,
+              onChanged: (v) => setState(() => _verifiedOnly = v),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _universityCtrl,
+                    decoration: const InputDecoration(labelText: 'Trường ĐH'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _areaCtrl,
+                    decoration: const InputDecoration(labelText: 'Quận / Khu vực'),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Row(
@@ -91,37 +154,39 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                   child: TextField(
                     controller: _minPriceCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Giá từ (VNĐ)'),
+                    decoration: const InputDecoration(labelText: 'Giá từ (đ)'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
                     controller: _maxPriceCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Đến (VNĐ)'),
+                    decoration: const InputDecoration(labelText: 'Đến (đ)'),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
-                const Text('Tình trạng tối thiểu: '),
+                const Text('Độ mới tối thiểu:',
+                    style: TextStyle(fontSize: 13.5)),
                 Expanded(
                   child: Slider(
                     value: _minCondition.toDouble(),
                     min: 50,
                     max: 100,
                     divisions: 10,
+                    activeColor: AppTheme.userPrimary,
                     label: '$_minCondition%',
                     onChanged: (v) => setState(() => _minCondition = v.round()),
                   ),
                 ),
-                Text('$_minCondition%'),
+                Text('$_minCondition%',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
               ],
             ),
-            const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _sort,
               decoration: const InputDecoration(labelText: 'Sắp xếp theo'),
@@ -132,7 +197,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
               ],
               onChanged: (v) => setState(() => _sort = v ?? 'newest'),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Row(
               children: [
                 Expanded(
@@ -150,9 +215,14 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                     onPressed: () {
                       context.read<TextbookProvider>().applyFilters(
                             category: _category,
+                            accountType: _accountType,
+                            verifiedOnly: _verifiedOnly,
                             university: _universityCtrl.text.trim().isEmpty
                                 ? null
                                 : _universityCtrl.text.trim(),
+                            area: _areaCtrl.text.trim().isEmpty
+                                ? null
+                                : _areaCtrl.text.trim(),
                             minPrice: int.tryParse(_minPriceCtrl.text),
                             maxPrice: int.tryParse(_maxPriceCtrl.text),
                             minCondition:

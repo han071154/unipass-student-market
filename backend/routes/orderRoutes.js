@@ -3,6 +3,7 @@ const router = express.Router();
 const {
   createOrder,
   handlePayOSWebhook,
+  confirmPayment,
   confirmReceived,
   cancelOrder,
   getMyOrders,
@@ -20,6 +21,7 @@ router.get('/payos-return', (req, res) => {
 
 router.get('/my', authenticateToken, getMyOrders);
 router.post('/', authenticateToken, createOrder);
+router.patch('/:id/confirm-payment', authenticateToken, confirmPayment);
 router.patch('/:id/confirm-received', authenticateToken, confirmReceived);
 router.patch('/:id/cancel', authenticateToken, cancelOrder);
 

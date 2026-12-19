@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../config/app_theme.dart';
 import '../../models/textbook_model.dart';
 import '../../services/textbook_service.dart';
+import '../../widgets/status_badge.dart';
 
 class MyBooksScreen extends StatefulWidget {
   const MyBooksScreen({super.key});
@@ -59,50 +61,91 @@ class _MyBooksScreenState extends State<MyBooksScreen> {
 
   Widget _buildList(List<TextbookModel> books, NumberFormat fmt) {
     if (books.isEmpty) {
-      return const Center(child: Text('Chưa có bài đăng nào trong mục này.'));
+      return const Center(
+        child: Text(
+          'Chưa có bài đăng nào trong mục này.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+      );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       itemCount: books.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, i) {
         final b = books[i];
         return Card(
-          child: ListTile(
-            title: Text(b.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(
-              b.isExchange
-                  ? 'Trao đổi: ${b.exchangeTarget ?? ''}'
-                  : fmt.format(b.price),
-            ),
-            trailing: PopupMenuButton<String>(
-              onSelected: (action) async {
-                if (action == 'edit_price') {
-                  await _editPriceDialog(b);
-                } else if (action == 'mark_sold') {
-                  await _service.updateTextbook(b.id, status: 'sold');
-                  _reload();
-                } else if (action == 'delete') {
-                  await _service.deleteTextbook(b.id);
-                  _reload();
-                }
-              },
-              itemBuilder: (_) => [
-                if (!b.isExchange && b.status != 'sold')
-                  const PopupMenuItem(
-                    value: 'edit_price',
-                    child: Text('Chỉnh sửa giá'),
-                  ),
-                if (b.status != 'sold')
-                  const PopupMenuItem(
-                    value: 'mark_sold',
-                    child: Text('Đánh dấu Đã bán'),
-                  ),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Text('Xóa bài đăng', style: TextStyle(color: Colors.red)),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        b.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatusBadge(code: b.status),
+                    PopupMenuButton<String>(
+                      onSelected: (action) async {
+                        if (action == 'edit_price') {
+                          await _editPriceDialog(b);
+                        } else if (action == 'mark_sold') {
+                          await _service.updateTextbook(b.id, status: 'sold');
+                          _reload();
+                        } else if (action == 'delete') {
+                          await _service.deleteTextbook(b.id);
+                          _reload();
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (!b.isExchange && b.status == 'available')
+                          const PopupMenuItem(
+                            value: 'edit_price',
+                            child: Text('Chỉnh sửa giá'),
+                          ),
+                        if (b.status == 'available')
+                          const PopupMenuItem(
+                            value: 'mark_sold',
+                            child: Text('Đánh dấu Đã bán'),
+                          ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Xóa bài đăng',
+                              style: TextStyle(color: Colors.red)),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
+                Text(
+                  b.isExchange
+                      ? 'Trao đổi: ${b.exchangeTarget ?? ''}'
+                      : fmt.format(b.price),
+                  style: const TextStyle(
+                    color: AppTheme.userPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (b.status == 'rejected' &&
+                    b.rejectReason != null &&
+                    b.rejectReason!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Lý do từ chối: ${b.rejectReason}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFFB91C1C),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -121,9 +164,12 @@ class _MyBooksScreenState extends State<MyBooksScreen> {
         appBar: AppBar(
           title: const Text('Tin tôi đăng'),
           bottom: const TabBar(
+            indicatorColor: AppTheme.userPrimary,
+            labelColor: AppTheme.userPrimary,
+            unselectedLabelColor: AppTheme.textSecondary,
             tabs: [
-              Tab(text: 'Đang bán'),
-              Tab(text: 'Đã bán'),
+              Tab(text: 'Đang hoạt động'),
+              Tab(text: 'Đã bán / Đã ẩn'),
             ],
           ),
         ),
@@ -134,13 +180,23 @@ class _MyBooksScreenState extends State<MyBooksScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             final allBooks = snapshot.data ?? [];
-            final selling = allBooks.where((b) => b.status != 'sold').toList();
-            final sold = allBooks.where((b) => b.status == 'sold').toList();
+            final active = allBooks
+                .where((b) =>
+                    b.status == 'available' ||
+                    b.status == 'pending_approval' ||
+                    b.status == 'reserved')
+                .toList();
+            final closed = allBooks
+                .where((b) =>
+                    b.status == 'sold' ||
+                    b.status == 'rejected' ||
+                    b.status == 'removed')
+                .toList();
 
             return TabBarView(
               children: [
-                _buildList(selling, currencyFmt),
-                _buildList(sold, currencyFmt),
+                _buildList(active, currencyFmt),
+                _buildList(closed, currencyFmt),
               ],
             );
           },

@@ -11,17 +11,25 @@ class TextbookService {
     String? category,
     String? faculty,
     String? university,
+    String? area,
+    String? accountType,
+    bool verifiedOnly = false,
     int? minPrice,
     int? maxPrice,
     int? minCondition,
+    String status = 'available',
     String sort = 'newest',
   }) async {
     final queryParams = <String, dynamic>{
       'sort': sort,
+      'status': status,
       if (q != null && q.isNotEmpty) 'q': q,
       if (category != null && category.isNotEmpty) 'category': category,
       if (faculty != null && faculty.isNotEmpty) 'faculty': faculty,
       if (university != null && university.isNotEmpty) 'university': university,
+      if (area != null && area.isNotEmpty) 'area': area,
+      if (accountType != null && accountType.isNotEmpty) 'accountType': accountType,
+      if (verifiedOnly) 'verifiedOnly': 'true',
       if (minPrice != null) 'minPrice': minPrice,
       if (maxPrice != null) 'maxPrice': maxPrice,
       if (minCondition != null) 'minCondition': minCondition,
@@ -47,12 +55,13 @@ class TextbookService {
     return TextbookModel.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 
-  Future<TextbookModel> createTextbook({
+  Future<({TextbookModel book, String message})> createTextbook({
     required String title,
     String? author,
     String? subject,
     String? faculty,
     String? university,
+    String? area,
     required String category,
     String listingType = 'sell',
     String? exchangeTarget,
@@ -70,6 +79,7 @@ class TextbookService {
       if (subject != null && subject.isNotEmpty) 'subject': subject,
       if (faculty != null && faculty.isNotEmpty) 'faculty': faculty,
       if (university != null && university.isNotEmpty) 'university': university,
+      if (area != null && area.isNotEmpty) 'area': area,
       'category': category,
       'listing_type': listingType,
       if (exchangeTarget != null && exchangeTarget.isNotEmpty)
@@ -95,7 +105,10 @@ class TextbookService {
     }
 
     final res = await _dio.post('/textbooks', data: formData);
-    return TextbookModel.fromJson(res.data['data'] as Map<String, dynamic>);
+    return (
+      book: TextbookModel.fromJson(res.data['data'] as Map<String, dynamic>),
+      message: res.data['message']?.toString() ?? 'Đăng bài thành công!',
+    );
   }
 
   Future<TextbookModel> updateTextbook(
@@ -112,6 +125,18 @@ class TextbookService {
 
   Future<void> deleteTextbook(String id) async {
     await _dio.delete('/textbooks/$id');
+  }
+
+  Future<void> reportTextbook({
+    required String textbookId,
+    required String reason,
+    String? details,
+  }) async {
+    await _dio.post('/reports', data: {
+      'textbook_id': textbookId,
+      'reason': reason,
+      if (details != null && details.isNotEmpty) 'details': details,
+    });
   }
 
   Future<Map<String, dynamic>> getAiSuggestion({

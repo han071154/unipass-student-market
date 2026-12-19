@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { getSupabaseClient } = require('../config/supabase');
+const { getSupabaseClient, uploadImagesToStorage } = require('../config/supabase');
 
 function signUserToken(user) {
   const secret = process.env.JWT_SECRET || 'unipass_dev_secret_key_change_in_production';
@@ -27,7 +27,16 @@ function sanitizeUser(user) {
  */
 async function register(req, res, next) {
   try {
-    const { full_name, email, password, student_id, university } = req.body;
+    const {
+      full_name,
+      email,
+      password,
+      account_type = 'student',
+      student_id,
+      university,
+      area,
+      phone,
+    } = req.body;
 
     if (!full_name || !email || !password) {
       return res.status(400).json({
@@ -42,6 +51,10 @@ async function register(req, res, next) {
         message: 'Mật khẩu phải có ít nhất 6 ký tự.',
       });
     }
+
+    const validType = ['student', 'alumni', 'general'].includes(account_type)
+      ? account_type
+      : 'student';
 
     const supabase = getSupabaseClient();
     const normalizedEmail = email.trim().toLowerCase();
@@ -70,8 +83,11 @@ async function register(req, res, next) {
         email: normalizedEmail,
         password_hash,
         role: 'user',
+        account_type: validType,
         student_id: student_id ? student_id.trim() : null,
         university: university ? university.trim() : null,
+        area: area ? area.trim() : null,
+        phone: phone ? phone.trim() : null,
       })
       .select('*')
       .single();
@@ -125,6 +141,13 @@ async function login(req, res, next) {
       });
     }
 
+    if (user.is_locked) {
+      return res.status(403).json({
+        success: false,
+        message: `Tài khoản đã bị khóa${user.lock_reason ? `: ${user.lock_reason}` : '.'}`,
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
       return res.status(401).json({
@@ -150,7 +173,6 @@ async function login(req, res, next) {
 
 /**
  * POST /api/auth/google
- * Xác thực Google id_token từ Flutter và đăng nhập / tự tạo tài khoản
  */
 async function googleLogin(req, res, next) {
   try {
@@ -207,6 +229,7 @@ async function googleLogin(req, res, next) {
           email: normalizedEmail,
           password_hash: 'GOOGLE_OAUTH_NO_PASSWORD',
           role: 'user',
+          account_type: normalizedEmail.endsWith('.edu.vn') ? 'student' : 'general',
           avatar_url: payload.picture || null,
         })
         .select('*')
@@ -214,6 +237,13 @@ async function googleLogin(req, res, next) {
 
       if (insertErr) throw insertErr;
       user = createdUser;
+    }
+
+    if (user.is_locked) {
+      return res.status(403).json({
+        success: false,
+        message: `Tài khoản đã bị khóa${user.lock_reason ? `: ${user.lock_reason}` : '.'}`,
+      });
     }
 
     const token = signUserToken(user);
@@ -261,8 +291,51 @@ async function getMe(req, res, next) {
 }
 
 /**
+ * PUT /api/auth/profile
+ */
+async function updateProfile(req, res, next) {
+  try {
+    const { full_name, account_type, university, area, phone, student_id } = req.body;
+    const updates = {};
+
+    if (full_name !== undefined && full_name.trim()) {
+      updates.full_name = full_name.trim();
+    }
+    if (account_type !== undefined && ['student', 'alumni', 'general'].includes(account_type)) {
+      updates.account_type = account_type;
+    }
+    if (university !== undefined) updates.university = university.trim() || null;
+    if (area !== undefined) updates.area = area.trim() || null;
+    if (phone !== undefined) updates.phone = phone.trim() || null;
+    if (student_id !== undefined) updates.student_id = student_id.trim() || null;
+
+    if (req.file) {
+      const urls = await uploadImagesToStorage([req.file], `avatars/${req.user.id}`);
+      if (urls.length > 0) updates.avatar_url = urls[0];
+    }
+
+    const supabase = getSupabaseClient();
+    const { data: updated, error } = await supabase
+      .from('users')
+      .update(updates)
+      .eq('id', req.user.id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    return res.json({
+      success: true,
+      message: 'Cập nhật hồ sơ thành công.',
+      data: sanitizeUser(updated),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
  * PUT /api/auth/bank-info
- * Người bán cập nhật thông tin ngân hàng để Admin giải ngân khi giao dịch PayOS
  */
 async function updateBankInfo(req, res, next) {
   try {
@@ -298,10 +371,107 @@ async function updateBankInfo(req, res, next) {
   }
 }
 
+/**
+ * POST /api/auth/verify
+ * Gửi hồ sơ xác thực danh tính (thẻ SV / bằng tốt nghiệp / CCCD che số)
+ */
+async function submitVerification(req, res, next) {
+  try {
+    const { account_type = 'student', institution_or_area } = req.body;
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng tải lên ảnh giấy tờ xác thực.',
+      });
+    }
+
+    const validType = ['student', 'alumni', 'general'].includes(account_type)
+      ? account_type
+      : 'student';
+
+    const urls = await uploadImagesToStorage([req.file], `verifications/${req.user.id}`);
+    const document_url = urls[0];
+
+    const supabase = getSupabaseClient();
+    const { data: verification, error } = await supabase
+      .from('verifications')
+      .insert({
+        user_id: req.user.id,
+        account_type: validType,
+        document_url,
+        institution_or_area: institution_or_area ? institution_or_area.trim() : null,
+        status: 'pending',
+      })
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    await supabase
+      .from('users')
+      .update({
+        account_type: validType,
+        verification_status: 'pending',
+      })
+      .eq('id', req.user.id);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Đã gửi hồ sơ xác thực. Cộng tác viên sẽ duyệt trong thời gian sớm nhất.',
+      data: verification,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/auth/notifications
+ */
+async function getMyNotifications(req, res, next) {
+  try {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', req.user.id)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (error) throw error;
+    return res.json({ success: true, data: data || [] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/auth/notifications/:id/read
+ */
+async function markNotificationRead(req, res, next) {
+  try {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('id', req.params.id)
+      .eq('user_id', req.user.id);
+
+    if (error) throw error;
+    return res.json({ success: true });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
   googleLogin,
   getMe,
+  updateProfile,
   updateBankInfo,
+  submitVerification,
+  getMyNotifications,
+  markNotificationRead,
 };
