@@ -87,6 +87,10 @@ async function createOrder(req, res, next) {
       }
     }
 
+    const platform_fee =
+      payment_method === 'payos' ? Math.round(book.price * 0.05) : 0;
+    const seller_payout = Math.max(0, book.price - platform_fee);
+
     const { data: order, error: orderErr } = await supabase
       .from('orders')
       .insert({
@@ -94,8 +98,11 @@ async function createOrder(req, res, next) {
         buyer_id: req.user.id,
         seller_id: book.seller_id,
         amount: book.price,
+        platform_fee,
+        seller_payout,
         payment_method,
         payment_status: 'pending',
+        payout_status: payment_method === 'payos' ? 'pending' : 'none',
         payos_order_code,
         checkout_url,
         qr_code,

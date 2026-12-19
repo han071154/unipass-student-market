@@ -136,6 +136,23 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                       Text(
                         'Trạng thái: ${o.orderStatus} • Thanh toán: ${o.paymentMethod.toUpperCase()} (${o.paymentStatus})',
                       ),
+                      if (o.paymentMethod == 'payos') ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          o.payoutStatus == 'disbursed'
+                              ? 'Giải ngân: Đã chuyển ${currencyFmt.format(o.sellerPayout)} cho người bán (Phí sàn 5%: ${currencyFmt.format(o.platformFee)})'
+                              : (o.orderStatus == 'completed'
+                                  ? 'Giải ngân: Chờ Admin chuyển ${currencyFmt.format(o.sellerPayout)} cho người bán'
+                                  : 'Tiền đang được Sàn giữ hộ (Escrow)'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: o.payoutStatus == 'disbursed'
+                                ? Colors.green.shade700
+                                : Colors.indigo.shade700,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
