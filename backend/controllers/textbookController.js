@@ -5,7 +5,11 @@ const SELLER_SELECT = `
   seller:users!textbooks_seller_id_fkey (
     id,
     full_name,
+    account_type,
     university,
+    area,
+    is_verified,
+    verification_status,
     avatar_url,
     rating_avg,
     rating_count
@@ -14,7 +18,6 @@ const SELLER_SELECT = `
 
 /**
  * GET /api/textbooks
- * Tìm kiếm & lọc đa điều kiện: q, category, faculty, subject, minPrice, maxPrice, minCondition, status, sort
  */
 async function listTextbooks(req, res, next) {
   try {
@@ -23,19 +26,22 @@ async function listTextbooks(req, res, next) {
       category,
       faculty,
       university,
+      area,
       subject,
+      accountType,
+      verifiedOnly,
       minPrice,
       maxPrice,
       minCondition,
       status = 'available',
       sort = 'newest',
       page = 1,
-      limit = 20,
+      limit = 30,
     } = req.query;
 
     const supabase = getSupabaseClient();
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 20));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 30));
     const from = (pageNum - 1) * limitNum;
     const to = from + limitNum - 1;
 
@@ -54,6 +60,9 @@ async function listTextbooks(req, res, next) {
     }
     if (university) {
       query = query.ilike('university', `%${university.trim()}%`);
+    }
+    if (area) {
+      query = query.ilike('area', `%${area.trim()}%`);
     }
     if (subject) {
       query = query.ilike('subject', `%${subject.trim()}%`);
@@ -85,13 +94,21 @@ async function listTextbooks(req, res, next) {
     const { data, error, count } = await query.range(from, to);
     if (error) throw error;
 
+    let items = data || [];
+    if (verifiedOnly === 'true' || verifiedOnly === '1') {
+      items = items.filter((b) => b.seller && b.seller.is_verified === true);
+    }
+    if (accountType && ['student', 'alumni', 'general'].includes(accountType)) {
+      items = items.filter((b) => b.seller && b.seller.account_type === accountType);
+    }
+
     return res.json({
       success: true,
-      data: data || [],
+      data: items,
       pagination: {
         page: pageNum,
         limit: limitNum,
-        total: count || 0,
+        total: count || items.length,
       },
     });
   } catch (err) {
@@ -155,6 +172,7 @@ async function getTextbookById(req, res, next) {
 
 /**
  * POST /api/textbooks
+ * Bài đăng mới của user sẽ vào trạng thái pending_approval để Moderator duyệt
  */
 async function createTextbook(req, res, next) {
   try {
@@ -164,6 +182,7 @@ async function createTextbook(req, res, next) {
       subject,
       faculty,
       university,
+      area,
       category = 'textbook',
       listing_type = 'sell',
       exchange_target,
@@ -206,6 +225,10 @@ async function createTextbook(req, res, next) {
         : [req.body.image_urls];
     }
 
+    const initialStatus = ['admin', 'moderator'].includes(req.user.role)
+      ? 'available'
+      : 'pending_approval';
+
     const supabase = getSupabaseClient();
     const { data, error } = await supabase
       .from('textbooks')
@@ -216,6 +239,7 @@ async function createTextbook(req, res, next) {
         subject: subject ? subject.trim() : null,
         faculty: faculty ? faculty.trim() : null,
         university: university ? university.trim() : null,
+        area: area ? area.trim() : null,
         category,
         listing_type,
         exchange_target: exchange_target ? exchange_target.trim() : null,
@@ -229,7 +253,7 @@ async function createTextbook(req, res, next) {
         description: description ? description.trim() : null,
         image_urls,
         campus_location: campus_location ? campus_location.trim() : null,
-        status: 'available',
+        status: initialStatus,
       })
       .select(SELLER_SELECT)
       .single();
@@ -238,7 +262,10 @@ async function createTextbook(req, res, next) {
 
     return res.status(201).json({
       success: true,
-      message: 'Đăng bài thành công.',
+      message:
+        initialStatus === 'pending_approval'
+          ? 'Đã gửi bài đăng! Bài sẽ hiển thị sau khi Cộng tác viên kiểm duyệt.'
+          : 'Đăng bài thành công.',
       data,
     });
   } catch (err) {
@@ -268,7 +295,8 @@ async function updateTextbook(req, res, next) {
       });
     }
 
-    if (existing.seller_id !== req.user.id && req.user.role !== 'admin') {
+    const isPrivileged = ['admin', 'moderator'].includes(req.user.role);
+    if (existing.seller_id !== req.user.id && !isPrivileged) {
       return res.status(403).json({
         success: false,
         message: 'Bạn không có quyền chỉnh sửa bài đăng này.',
@@ -281,6 +309,7 @@ async function updateTextbook(req, res, next) {
       'subject',
       'faculty',
       'university',
+      'area',
       'category',
       'listing_type',
       'exchange_target',
@@ -346,7 +375,8 @@ async function deleteTextbook(req, res, next) {
       });
     }
 
-    if (existing.seller_id !== req.user.id && req.user.role !== 'admin') {
+    const isPrivileged = ['admin', 'moderator'].includes(req.user.role);
+    if (existing.seller_id !== req.user.id && !isPrivileged) {
       return res.status(403).json({
         success: false,
         message: 'Bạn không có quyền xóa bài đăng này.',

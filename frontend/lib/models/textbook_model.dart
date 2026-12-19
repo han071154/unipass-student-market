@@ -8,6 +8,7 @@ class TextbookModel {
   final String? subject;
   final String? faculty;
   final String? university;
+  final String? area;
   final String category;
   final String listingType; // 'sell' | 'exchange'
   final String? exchangeTarget;
@@ -17,7 +18,8 @@ class TextbookModel {
   final int? originalPrice;
   final String? description;
   final List<String> imageUrls;
-  final String status; // 'available' | 'reserved' | 'sold'
+  final String status;
+  final String? rejectReason;
   final String? campusLocation;
   final DateTime? createdAt;
   final UserModel? seller;
@@ -30,6 +32,7 @@ class TextbookModel {
     this.subject,
     this.faculty,
     this.university,
+    this.area,
     this.category = 'textbook',
     this.listingType = 'sell',
     this.exchangeTarget,
@@ -40,6 +43,7 @@ class TextbookModel {
     this.description,
     this.imageUrls = const [],
     this.status = 'available',
+    this.rejectReason,
     this.campusLocation,
     this.createdAt,
     this.seller,
@@ -47,10 +51,15 @@ class TextbookModel {
 
   bool get isExchange => listingType == 'exchange';
 
-  String get displayUniversity =>
-      (university != null && university!.isNotEmpty)
-          ? university!
-          : (seller?.university ?? 'Chưa rõ trường');
+  String get displayUniversity {
+    if (seller?.accountType == 'general') {
+      if (area != null && area!.isNotEmpty) return area!;
+      if (seller?.area != null && seller!.area!.isNotEmpty) return seller!.area!;
+    }
+    if (university != null && university!.isNotEmpty) return university!;
+    if (area != null && area!.isNotEmpty) return area!;
+    return seller?.displayLocation ?? 'Chưa rõ khu vực';
+  }
 
   factory TextbookModel.fromJson(Map<String, dynamic> json) {
     final rawImages = json['image_urls'];
@@ -66,6 +75,7 @@ class TextbookModel {
       subject: json['subject']?.toString(),
       faculty: json['faculty']?.toString(),
       university: json['university']?.toString(),
+      area: json['area']?.toString(),
       category: json['category']?.toString() ?? 'textbook',
       listingType: json['listing_type']?.toString() ?? 'sell',
       exchangeTarget: json['exchange_target']?.toString(),
@@ -76,6 +86,7 @@ class TextbookModel {
       description: json['description']?.toString(),
       imageUrls: images,
       status: json['status']?.toString() ?? 'available',
+      rejectReason: json['reject_reason']?.toString(),
       campusLocation: json['campus_location']?.toString(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())

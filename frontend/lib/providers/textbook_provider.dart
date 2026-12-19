@@ -15,6 +15,9 @@ class TextbookProvider extends ChangeNotifier {
   String? _category;
   String? _faculty;
   String? _university;
+  String? _area;
+  String? _accountType;
+  bool _verifiedOnly = false;
   int? _minPrice;
   int? _maxPrice;
   int? _minCondition;
@@ -23,11 +26,16 @@ class TextbookProvider extends ChangeNotifier {
 
   List<TextbookModel> get items => _items;
   Set<String> get favoriteIds => _favoriteIds;
+  List<TextbookModel> get favoriteItems =>
+      _items.where((b) => _favoriteIds.contains(b.id)).toList();
   bool get isLoading => _isLoading;
   String? get error => _error;
   String? get category => _category;
   String? get faculty => _faculty;
   String? get university => _university;
+  String? get area => _area;
+  String? get accountType => _accountType;
+  bool get verifiedOnly => _verifiedOnly;
   int? get minPrice => _minPrice;
   int? get maxPrice => _maxPrice;
   int? get minCondition => _minCondition;
@@ -68,14 +76,17 @@ class TextbookProvider extends ChangeNotifier {
         category: _category,
         faculty: _faculty,
         university: _university,
+        area: _area,
+        accountType: _accountType,
+        verifiedOnly: _verifiedOnly,
         minPrice: _minPrice,
         maxPrice: _maxPrice,
         minCondition: _minCondition,
         sort: _sort,
       );
 
-      // Ưu tiên hiển thị đồ cùng trường với sinh viên lên trước khi không lọc trường cụ thể
       if (_university == null &&
+          _area == null &&
           _preferredUniversity != null &&
           _preferredUniversity!.isNotEmpty &&
           _sort == 'newest') {
@@ -89,7 +100,7 @@ class TextbookProvider extends ChangeNotifier {
 
       _items = fetched;
     } catch (e) {
-      _error = 'Không thể tải danh sách giáo trình/đồ cũ.';
+      _error = 'Không thể tải danh sách sản phẩm.';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -110,6 +121,9 @@ class TextbookProvider extends ChangeNotifier {
     String? category,
     String? faculty,
     String? university,
+    String? area,
+    String? accountType,
+    bool verifiedOnly = false,
     int? minPrice,
     int? maxPrice,
     int? minCondition,
@@ -118,6 +132,9 @@ class TextbookProvider extends ChangeNotifier {
     _category = category;
     _faculty = faculty;
     _university = university;
+    _area = area;
+    _accountType = accountType;
+    _verifiedOnly = verifiedOnly;
     _minPrice = minPrice;
     _maxPrice = maxPrice;
     _minCondition = minCondition;
@@ -130,6 +147,9 @@ class TextbookProvider extends ChangeNotifier {
     _category = null;
     _faculty = null;
     _university = null;
+    _area = null;
+    _accountType = null;
+    _verifiedOnly = false;
     _minPrice = null;
     _maxPrice = null;
     _minCondition = null;

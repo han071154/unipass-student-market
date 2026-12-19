@@ -27,6 +27,11 @@ class OrderService {
         .toList();
   }
 
+  Future<OrderModel> confirmPayment(String orderId) async {
+    final res = await _dio.patch('/orders/$orderId/confirm-payment');
+    return OrderModel.fromJson(res.data['data'] as Map<String, dynamic>);
+  }
+
   Future<OrderModel> confirmReceived(String orderId) async {
     final res = await _dio.patch('/orders/$orderId/confirm-received');
     return OrderModel.fromJson(res.data['data'] as Map<String, dynamic>);

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../services/api_client.dart';
@@ -35,6 +36,15 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {
       await logout();
     }
+  }
+
+  Future<void> refreshMe() async {
+    if (_token == null) return;
+    try {
+      final res = await _dio.get('/auth/me');
+      _user = UserModel.fromJson(res.data['data'] as Map<String, dynamic>);
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<bool> login(String email, String password) async {
@@ -72,8 +82,11 @@ class AuthProvider extends ChangeNotifier {
     required String fullName,
     required String email,
     required String password,
+    String accountType = 'student',
     String? studentId,
     String? university,
+    String? area,
+    String? phone,
   }) async {
     _isLoading = true;
     _error = null;
@@ -84,8 +97,11 @@ class AuthProvider extends ChangeNotifier {
         'full_name': fullName.trim(),
         'email': email.trim(),
         'password': password,
+        'account_type': accountType,
         if (studentId != null && studentId.isNotEmpty) 'student_id': studentId.trim(),
         if (university != null && university.isNotEmpty) 'university': university.trim(),
+        if (area != null && area.isNotEmpty) 'area': area.trim(),
+        if (phone != null && phone.isNotEmpty) 'phone': phone.trim(),
       });
       final data = res.data['data'] as Map<String, dynamic>;
       _token = data['token']?.toString();
@@ -128,7 +144,7 @@ class AuthProvider extends ChangeNotifier {
       if (account == null) {
         _isGoogleLoading = false;
         notifyListeners();
-        return false; // Người dùng hủy chọn tài khoản
+        return false;
       }
 
       final auth = await account.authentication;
@@ -170,32 +186,103 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateBankInfo({
-    required String bankName,
-    required String bankAccountNumber,
-    required String bankAccountName,
+  Future<bool> updateProfile({
+    String? fullName,
+    String? accountType,
+    String? university,
+    String? area,
+    String? phone,
+    String? studentId,
+    XFile? avatar,
   }) async {
-    _isLoading = true;
     _error = null;
-    notifyListeners();
-
     try {
-      final res = await _dio.put('/auth/bank-info', data: {
-        'bank_name': bankName.trim(),
-        'bank_account_number': bankAccountNumber.trim(),
-        'bank_account_name': bankAccountName.trim(),
+      final formData = FormData.fromMap({
+        if (fullName != null) 'full_name': fullName.trim(),
+        if (accountType != null) 'account_type': accountType,
+        if (university != null) 'university': university.trim(),
+        if (area != null) 'area': area.trim(),
+        if (phone != null) 'phone': phone.trim(),
+        if (studentId != null) 'student_id': studentId.trim(),
       });
+
+      if (avatar != null) {
+        final bytes = await avatar.readAsBytes();
+        formData.files.add(MapEntry(
+          'avatar',
+          MultipartFile.fromBytes(bytes, filename: avatar.name),
+        ));
+      }
+
+      final res = await _dio.put('/auth/profile', data: formData);
       _user = UserModel.fromJson(res.data['data'] as Map<String, dynamic>);
-      _isLoading = false;
       notifyListeners();
       return true;
     } on DioException catch (e) {
       _error = (e.response?.data is Map)
           ? e.response?.data['message']?.toString()
-          : 'Không thể cập nhật thông tin ngân hàng.';
-      _isLoading = false;
+          : 'Cập nhật hồ sơ thất bại.';
       notifyListeners();
       return false;
+    }
+  }
+
+  Future<bool> updateBankInfo({
+    required String bankName,
+    required String accountNumber,
+    required String accountName,
+  }) async {
+    _error = null;
+    try {
+      final res = await _dio.put('/auth/bank-info', data: {
+        'bank_name': bankName.trim(),
+        'bank_account_number': accountNumber.trim(),
+        'bank_account_name': accountName.trim(),
+      });
+      _user = UserModel.fromJson(res.data['data'] as Map<String, dynamic>);
+      notifyListeners();
+      return true;
+    } on DioException catch (e) {
+      _error = (e.response?.data is Map)
+          ? e.response?.data['message']?.toString()
+          : 'Không thể lưu thông tin ngân hàng.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> submitVerification({
+    required String accountType,
+    required String institutionOrArea,
+    required XFile document,
+  }) async {
+    _error = null;
+    try {
+      final bytes = await document.readAsBytes();
+      final formData = FormData.fromMap({
+        'account_type': accountType,
+        'institution_or_area': institutionOrArea.trim(),
+        'document': MultipartFile.fromBytes(bytes, filename: document.name),
+      });
+      await _dio.post('/auth/verify', data: formData);
+      await refreshMe();
+      return true;
+    } on DioException catch (e) {
+      _error = (e.response?.data is Map)
+          ? e.response?.data['message']?.toString()
+          : 'Không thể gửi hồ sơ xác thực.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchNotifications() async {
+    try {
+      final res = await _dio.get('/auth/notifications');
+      final list = (res.data['data'] as List?) ?? [];
+      return list.cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
     }
   }
 

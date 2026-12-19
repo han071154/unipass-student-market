@@ -1,7 +1,19 @@
 const { getSupabaseClient } = require('../config/supabase');
 
+async function notifyUser(supabase, userId, title, body, type = 'admin') {
+  try {
+    await supabase.from('notifications').insert({
+      user_id: userId,
+      title,
+      body,
+      type,
+    });
+  } catch (_) {}
+}
+
 /**
  * GET /api/admin/stats
+ * Thống kê chính xác doanh thu phí sàn 5% (từ đơn completed), GMV, 7 ngày gần nhất, cần xử lý ngay
  */
 async function getDashboardStats(req, res, next) {
   try {
@@ -10,58 +22,86 @@ async function getDashboardStats(req, res, next) {
     const [
       { count: totalUsers, error: uErr },
       { count: totalBooks, error: bErr },
-      { count: availableBooks, error: abErr },
-      { data: orders, error: oErr },
+      { count: pendingPostsCount },
+      { count: banRecsCount },
+      { data: allOrders, error: oErr },
     ] = await Promise.all([
       supabase.from('users').select('id', { count: 'exact', head: true }),
       supabase.from('textbooks').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('textbooks')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'available'),
-      supabase.from('orders').select('amount, order_status'),
+      supabase.from('textbooks').select('id', { count: 'exact', head: true }).eq('status', 'pending_approval'),
+      supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'ban_recommended'),
+      supabase.from('orders').select('amount, platform_fee, seller_payout, payment_method, payment_status, order_status, payout_status, created_at'),
     ]);
 
     if (uErr) throw uErr;
     if (bErr) throw bErr;
-    if (abErr) throw abErr;
     if (oErr) throw oErr;
 
-    const allOrders = orders || [];
-    const completedOrders = allOrders.filter(
-      (o) => o.order_status === 'completed'
-    );
-    const totalRevenue = completedOrders.reduce(
+    const orders = allOrders || [];
+    const completedOrders = orders.filter((o) => o.order_status === 'completed');
+    const totalGmv = completedOrders.reduce(
       (sum, o) => sum + (Number(o.amount) || 0),
       0
     );
 
-    const { data: fullOrders } = await supabase
-      .from('orders')
-      .select('platform_fee, payment_method, payment_status, order_status, payout_status');
+    const completedPayos = completedOrders.filter(
+      (o) => o.payment_method === 'payos'
+    );
+    const totalPlatformFee = completedPayos.reduce((sum, o) => {
+      const fee = Number(o.platform_fee);
+      return sum + (fee > 0 ? fee : Math.round((Number(o.amount) || 0) * 0.05));
+    }, 0);
 
-    const payosPaidOrders = (fullOrders || []).filter(
-      (o) => o.payment_method === 'payos' && o.payment_status === 'paid'
-    );
-    const totalPlatformFee = payosPaidOrders.reduce(
-      (sum, o) => sum + (Number(o.platform_fee) || 0),
-      0
-    );
-    const pendingPayoutsCount = payosPaidOrders.filter(
-      (o) => o.order_status === 'completed' && o.payout_status === 'pending'
+    const pendingPayoutsCount = orders.filter(
+      (o) => o.payment_method === 'payos' && o.order_status === 'waiting_payout'
     ).length;
+
+    const escrowHoldingAmount = orders
+      .filter((o) => o.payment_method === 'payos' && o.order_status === 'paid_escrow')
+      .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+
+    // Biểu đồ 7 ngày gần nhất
+    const dailyMap = {};
+    const labels = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      const label = `${d.getDate()}/${d.getMonth() + 1}`;
+      dailyMap[key] = { date: key, label, orders_count: 0, revenue: 0, fee: 0 };
+      labels.push(key);
+    }
+
+    for (const o of orders) {
+      if (!o.created_at) continue;
+      const key = new Date(o.created_at).toISOString().slice(0, 10);
+      if (!dailyMap[key]) continue;
+      dailyMap[key].orders_count += 1;
+      if (o.order_status === 'completed') {
+        dailyMap[key].revenue += Number(o.amount) || 0;
+        if (o.payment_method === 'payos') {
+          const fee = Number(o.platform_fee);
+          dailyMap[key].fee +=
+            fee > 0 ? fee : Math.round((Number(o.amount) || 0) * 0.05);
+        }
+      }
+    }
 
     return res.json({
       success: true,
       data: {
         total_users: totalUsers || 0,
         total_textbooks: totalBooks || 0,
-        available_textbooks: availableBooks || 0,
-        total_orders: allOrders.length,
+        pending_posts_count: pendingPostsCount || 0,
+        total_orders: orders.length,
         completed_orders: completedOrders.length,
-        total_gmv: totalRevenue,
+        total_gmv: totalGmv,
         total_platform_fee: totalPlatformFee,
         pending_payouts_count: pendingPayoutsCount,
+        escrow_holding_amount: escrowHoldingAmount,
+        ban_recommendations_count: banRecsCount || 0,
+        daily_chart: labels.map((k) => dailyMap[k]),
       },
     });
   } catch (err) {
@@ -70,20 +110,122 @@ async function getDashboardStats(req, res, next) {
 }
 
 /**
- * GET /api/admin/users
+ * GET /api/admin/users?q=&role=&accountType=
  */
 async function listAllUsers(req, res, next) {
   try {
+    const { q, role, accountType } = req.query;
     const supabase = getSupabaseClient();
-    const { data, error } = await supabase
+
+    let query = supabase
       .from('users')
       .select(
-        'id, full_name, email, role, student_id, university, avatar_url, rating_avg, rating_count, created_at'
+        'id, full_name, email, role, account_type, student_id, university, area, phone, avatar_url, is_verified, verification_status, moderator_area, is_locked, lock_reason, rating_avg, rating_count, created_at'
       )
       .order('created_at', { ascending: false });
 
+    if (role && ['user', 'moderator', 'admin'].includes(role)) {
+      query = query.eq('role', role);
+    }
+    if (accountType && ['student', 'alumni', 'general'].includes(accountType)) {
+      query = query.eq('account_type', accountType);
+    }
+    if (q && q.trim()) {
+      const term = q.trim();
+      query = query.or(`full_name.ilike.%${term}%,email.ilike.%${term}%`);
+    }
+
+    const { data, error } = await query;
     if (error) throw error;
     return res.json({ success: true, data: data || [] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/admin/users/:id/role
+ * Cấp hoặc thu hồi quyền Moderator kèm khu vực phụ trách
+ */
+async function updateUserRole(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { role, moderator_area } = req.body;
+    if (!['user', 'moderator'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Chỉ có thể chuyển đổi giữa role user và moderator.',
+      });
+    }
+
+    const supabase = getSupabaseClient();
+    const { data: updated, error } = await supabase
+      .from('users')
+      .update({
+        role,
+        moderator_area: role === 'moderator' ? (moderator_area || 'Toàn khu vực') : null,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    await notifyUser(
+      supabase,
+      id,
+      role === 'moderator' ? 'Bạn đã được cấp quyền Cộng tác viên' : 'Đã thu hồi quyền Cộng tác viên',
+      role === 'moderator'
+        ? `Khu vực phụ trách: ${moderator_area || 'Toàn khu vực'}.`
+        : 'Tài khoản của bạn đã chuyển về quyền Thành viên.',
+      'role'
+    );
+
+    const { password_hash, ...safeUser } = updated;
+    return res.json({
+      success: true,
+      message: role === 'moderator' ? 'Đã cấp quyền Moderator.' : 'Đã thu hồi quyền Moderator.',
+      data: safeUser,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/admin/users/:id/lock
+ * Khóa / Mở khóa tài khoản vi phạm
+ */
+async function toggleUserLock(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { is_locked, lock_reason } = req.body;
+
+    if (id === req.user.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Bạn không thể tự khóa tài khoản Admin của chính mình.',
+      });
+    }
+
+    const supabase = getSupabaseClient();
+    const { data: updated, error } = await supabase
+      .from('users')
+      .update({
+        is_locked: Boolean(is_locked),
+        lock_reason: Boolean(is_locked) ? (lock_reason || 'Vi phạm quy định cộng đồng') : null,
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    const { password_hash, ...safeUser } = updated;
+    return res.json({
+      success: true,
+      message: Boolean(is_locked) ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.',
+      data: safeUser,
+    });
   } catch (err) {
     return next(err);
   }
@@ -99,7 +241,7 @@ async function listAllOrders(req, res, next) {
       .from('orders')
       .select(`
         *,
-        textbook:textbooks (id, title, price),
+        textbook:textbooks (id, title, price, image_urls),
         buyer:users!orders_buyer_id_fkey (id, full_name, email),
         seller:users!orders_seller_id_fkey (id, full_name, email, bank_name, bank_account_number, bank_account_name)
       `)
@@ -114,11 +256,12 @@ async function listAllOrders(req, res, next) {
 
 /**
  * PATCH /api/admin/orders/:id/disburse
- * Admin xác nhận đã chuyển tiền (95%) cho Người bán
+ * Admin xác nhận đã chuyển khoản 95% cho Người bán (lưu mã GD payout_tx_code)
  */
 async function markOrderDisbursed(req, res, next) {
   try {
     const { id } = req.params;
+    const { payout_tx_code } = req.body || {};
     const supabase = getSupabaseClient();
 
     const { data: order, error: findErr } = await supabase
@@ -135,29 +278,113 @@ async function markOrderDisbursed(req, res, next) {
       });
     }
 
-    if (order.payment_method !== 'payos' || order.order_status !== 'completed') {
+    if (order.payment_method !== 'payos' || order.order_status !== 'waiting_payout') {
       return res.status(400).json({
         success: false,
-        message: 'Chỉ có thể giải ngân cho đơn PayOS đã hoàn tất (người mua đã nhận sách).',
+        message: 'Chỉ có thể giải ngân cho đơn PayOS ở trạng thái Chờ giải ngân (waiting_payout).',
       });
     }
+
+    const totalAmount = Number(order.amount) || 0;
+    const platform_fee =
+      Number(order.platform_fee) > 0
+        ? Number(order.platform_fee)
+        : Math.round(totalAmount * 0.05);
+    const seller_payout = Math.max(0, totalAmount - platform_fee);
 
     const { data: updated, error } = await supabase
       .from('orders')
       .update({
+        order_status: 'completed',
         payout_status: 'disbursed',
         payment_status: 'paid',
+        platform_fee,
+        seller_payout,
+        payout_tx_code: payout_tx_code ? payout_tx_code.trim() : null,
+        disbursed_at: new Date().toISOString(),
       })
       .eq('id', id)
       .select('*')
       .single();
 
     if (error) throw error;
+
+    await supabase
+      .from('textbooks')
+      .update({ status: 'sold' })
+      .eq('id', order.textbook_id);
+
+    await notifyUser(
+      supabase,
+      order.seller_id,
+      'Đã giải ngân thành công!',
+      `Admin đã chuyển ${seller_payout.toLocaleString('vi-VN')} đ cho bạn${payout_tx_code ? ` (Mã GD: ${payout_tx_code})` : ''}.`,
+      'disbursed'
+    );
+
     return res.json({
       success: true,
-      message: 'Đã xác nhận giải ngân cho người bán.',
+      message: 'Đã xác nhận giải ngân và hoàn tất đơn hàng.',
       data: updated,
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /api/admin/orders/:id/remind-bank
+ */
+async function remindSellerBank(req, res, next) {
+  try {
+    const { id } = req.params;
+    const supabase = getSupabaseClient();
+    const { data: order, error } = await supabase
+      .from('orders')
+      .select('id, seller_id, amount')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+    }
+
+    await notifyUser(
+      supabase,
+      order.seller_id,
+      'Nhắc cập nhật tài khoản nhận tiền',
+      'Bạn có đơn hàng PayOS đang chờ giải ngân. Vui lòng cập nhật STK ngân hàng trong mục Cá nhân ngay nhé!',
+      'warning'
+    );
+
+    return res.json({
+      success: true,
+      message: 'Đã gửi thông báo nhắc người bán cập nhật STK.',
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * GET /api/admin/ban-recommendations
+ */
+async function listBanRecommendations(req, res, next) {
+  try {
+    const supabase = getSupabaseClient();
+    const { data, error } = await supabase
+      .from('reports')
+      .select(`
+        *,
+        textbook:textbooks (id, title, seller_id, seller:users!textbooks_seller_id_fkey(id, full_name, email, is_locked)),
+        reporter:users!reports_reporter_id_fkey (id, full_name)
+      `)
+      .eq('status', 'ban_recommended')
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return res.json({ success: true, data: data || [] });
   } catch (err) {
     return next(err);
   }
@@ -166,6 +393,10 @@ async function markOrderDisbursed(req, res, next) {
 module.exports = {
   getDashboardStats,
   listAllUsers,
+  updateUserRole,
+  toggleUserLock,
   listAllOrders,
   markOrderDisbursed,
+  remindSellerBank,
+  listBanRecommendations,
 };

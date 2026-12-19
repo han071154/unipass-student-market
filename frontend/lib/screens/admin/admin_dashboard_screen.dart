@@ -1,11 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_theme.dart';
 import '../../models/textbook_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/admin_service.dart';
+import '../../widgets/status_badge.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -24,6 +26,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<Map<String, dynamic>> _users = [];
   List<Map<String, dynamic>> _orders = [];
 
+  // Filters
+  String _postStatusFilter = 'all';
+  String _userSearch = '';
+  String? _userRoleFilter;
+  String? _userTypeFilter;
+
   @override
   void initState() {
     super.initState();
@@ -35,8 +43,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     try {
       final results = await Future.wait([
         _service.fetchStats(),
-        _service.fetchAllTextbooks(),
-        _service.fetchUsers(),
+        _service.fetchAllTextbooks(status: _postStatusFilter),
+        _service.fetchUsers(
+          q: _userSearch,
+          role: _userRoleFilter,
+          accountType: _userTypeFilter,
+        ),
         _service.fetchOrders(),
       ]);
       if (!mounted) return;
@@ -57,228 +69,233 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
-  Future<void> _confirmDeleteBook(TextbookModel book) async {
+  Future<void> _disburseDialog(String orderId, int payoutAmount) async {
+    final txCtrl = TextEditingController();
+    final fmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xóa bài đăng vi phạm?'),
-        content: Text('Bạn chắc chắn muốn xóa "${book.title}"?'),
+        title: const Text('Xác nhận đã giải ngân'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Số tiền thực chuyển (95%): ${fmt.format(payoutAmount)}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: txCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Mã giao dịch ngân hàng (tuỳ chọn)',
+                hintText: 'VD: FT26353981234',
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Hủy'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.adminAccent),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xóa'),
+            child: const Text('Xác nhận'),
           ),
         ],
       ),
     );
+
     if (confirmed == true) {
-      await _service.deleteTextbook(book.id);
-      _loadAll();
-    }
-  }
-
-  Future<void> _disburseOrder(String orderId) async {
-    try {
-      await _service.markOrderDisbursed(orderId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã xác nhận giải ngân cho người bán!')),
-        );
-      }
-      _loadAll();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể giải ngân: $e')),
-        );
+      try {
+        await _service.markOrderDisbursed(orderId, txCode: txCtrl.text.trim());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Đã xác nhận giải ngân thành công!')),
+          );
+        }
+        _loadAll();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Không thể giải ngân: $e')),
+          );
+        }
       }
     }
   }
 
-  Widget _buildHeader() {
-    final titles = [
-      'Tổng quan hệ thống',
-      'Giải ngân PayOS',
-      'Kiểm duyệt bài đăng',
-      'Quản lý sinh viên',
-    ];
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        MediaQuery.of(context).padding.top + 14,
-        18,
-        18,
+  Future<void> _openUserActionSheet(Map<String, dynamic> u) async {
+    final role = u['role']?.toString() ?? 'user';
+    final isLocked = u['is_locked'] == true;
+    final areaCtrl =
+        TextEditingController(text: u['moderator_area']?.toString() ?? '');
+    final lockReasonCtrl = TextEditingController();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF312E81), Color(0xFF4F46E5), Color(0xFF2563EB)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x334F46E5),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              u['full_name']?.toString() ?? 'Tài khoản',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
-            child: const Icon(
-              Icons.admin_panel_settings_rounded,
-              color: Colors.white,
-              size: 24,
+            Text(
+              '${u['email'] ?? ''} • Role hiện tại: $role',
+              style: const TextStyle(
+                  fontSize: 12.5, color: AppTheme.textSecondary),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  titles[_currentIndex],
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
+            const SizedBox(height: 16),
+            if (role != 'admin') ...[
+              TextField(
+                controller: areaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Khu vực / Cụm trường phụ trách (Moderator)',
+                  hintText: 'VD: Cụm ĐHQG / Quận 1',
+                ),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: role == 'moderator'
+                      ? AppTheme.textSecondary
+                      : AppTheme.modPrimary,
+                ),
+                icon: const Icon(Icons.shield_outlined),
+                label: Text(
+                  role == 'moderator'
+                      ? 'Thu hồi quyền Moderator'
+                      : 'Cấp quyền Moderator',
+                ),
+                onPressed: () async {
+                  await _service.updateUserRole(
+                    u['id'].toString(),
+                    role: role == 'moderator' ? 'user' : 'moderator',
+                    moderatorArea: areaCtrl.text.trim(),
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _loadAll();
+                },
+              ),
+              const SizedBox(height: 14),
+              const Divider(),
+              const SizedBox(height: 10),
+              if (!isLocked)
+                TextField(
+                  controller: lockReasonCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Lý do khóa tài khoản (tuỳ chọn)',
                   ),
                 ),
-                Text(
-                  'UniPass Admin Control Center',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 12,
-                  ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor:
+                      isLocked ? AppTheme.userPrimary : AppTheme.accentRose,
                 ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: _loadAll,
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white.withValues(alpha: 0.18),
-            ),
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-            tooltip: 'Làm mới',
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            onPressed: () => context.read<AuthProvider>().logout(),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white.withValues(alpha: 0.18),
-            ),
-            icon: const Icon(Icons.logout_rounded, color: Colors.white),
-            tooltip: 'Đăng xuất',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statusPill(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
+                icon: Icon(
+                    isLocked ? Icons.lock_open_rounded : Icons.lock_rounded),
+                label: Text(
+                  isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản vi phạm',
+                ),
+                onPressed: () async {
+                  await _service.toggleUserLock(
+                    u['id'].toString(),
+                    isLocked: !isLocked,
+                    lockReason: lockReasonCtrl.text.trim(),
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _loadAll();
+                },
+              ),
+            ] else
+              const Text(
+                'Tài khoản Quản trị viên hệ thống không thể thay đổi quyền tại đây.',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _statCard(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+  Widget _kpiCard(String label, String value, IconData icon, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 20),
             ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey.shade600,
-              fontWeight: FontWeight.w500,
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.textSecondary,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildOverviewTab(NumberFormat currencyFmt) {
+  Widget _buildOverviewTab(NumberFormat fmt) {
+    final chart = (_stats['daily_chart'] as List?) ?? [];
+    final maxOrders = chart.fold<int>(1, (prev, e) {
+      final c = (e['orders_count'] as num?)?.toInt() ?? 0;
+      return c > prev ? c : prev;
+    });
+
+    final pendingPayouts = (_stats['pending_payouts_count'] as num?)?.toInt() ?? 0;
+    final banRecs = (_stats['ban_recommendations_count'] as num?)?.toInt() ?? 0;
+
     return RefreshIndicator(
       onRefresh: _loadAll,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Hero Card doanh thu sàn 5%
+          // Slate Navy Revenue Hero Card
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF0F766E), Color(0xFF10B981)],
+                colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x3310B981),
-                  blurRadius: 14,
-                  offset: Offset(0, 6),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Row(
               children: [
@@ -286,30 +303,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         'Doanh thu phí sàn (5%)',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        currencyFmt.format(_stats['total_platform_fee'] ?? 0),
+                        fmt.format(_stats['total_platform_fee'] ?? 0),
                         style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 26,
+                          color: AppTheme.adminAccentBright,
+                          fontSize: 28,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Tổng giao dịch: ${currencyFmt.format(_stats['total_gmv'] ?? 0)}',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 12,
-                        ),
+                        'GMV hoàn tất: ${fmt.format(_stats['total_gmv'] ?? 0)}',
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12.5),
                       ),
                     ],
                   ),
@@ -317,13 +328,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(16),
+                    color: Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.account_balance_wallet_rounded,
-                    color: Colors.white,
-                    size: 32,
+                    color: AppTheme.adminAccentBright,
+                    size: 30,
                   ),
                 ),
               ],
@@ -338,136 +349,153 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             mainAxisSpacing: 12,
             childAspectRatio: 1.32,
             children: [
-              _statCard(
-                'Sinh viên đăng ký',
-                '${_stats['total_users'] ?? 0}',
-                Icons.people_rounded,
-                AppTheme.primaryColor,
-              ),
-              _statCard(
-                'Bài đăng trên chợ',
-                '${_stats['total_textbooks'] ?? 0}',
-                Icons.menu_book_rounded,
-                const Color(0xFF0EA5E9),
-              ),
-              _statCard(
-                'Tổng đơn hàng',
-                '${_stats['total_orders'] ?? 0}',
-                Icons.receipt_long_rounded,
+              _kpiCard('Thành viên', '${_stats['total_users'] ?? 0}',
+                  Icons.people_outline_rounded, AppTheme.modPrimary),
+              _kpiCard('Tổng bài đăng', '${_stats['total_textbooks'] ?? 0}',
+                  Icons.menu_book_outlined, AppTheme.userPrimary),
+              _kpiCard('Chờ giải ngân', '$pendingPayouts',
+                  Icons.pending_actions_rounded, const Color(0xFF7C3AED)),
+              _kpiCard(
+                'Đang giữ hộ',
+                fmt.format(_stats['escrow_holding_amount'] ?? 0),
+                Icons.shield_outlined,
                 AppTheme.accentAmber,
-              ),
-              _statCard(
-                'Đơn chờ giải ngân',
-                '${_stats['pending_payouts_count'] ?? 0}',
-                Icons.pending_actions_rounded,
-                AppTheme.accentRose,
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          const Text(
-            'Đơn hàng gần đây',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
+          const SizedBox(height: 16),
+
+          // Cần xử lý ngay
+          if (pendingPayouts > 0 || banRecs > 0) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Cần xử lý ngay',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                    const SizedBox(height: 8),
+                    if (pendingPayouts > 0)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.payments_rounded,
+                            color: Color(0xFF7C3AED)),
+                        title: Text('$pendingPayouts đơn đang chờ giải ngân'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => setState(() => _currentIndex = 1),
+                      ),
+                    if (banRecs > 0)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.gpp_bad_rounded,
+                            color: AppTheme.accentRose),
+                        title: Text(
+                            '$banRecs tài khoản bị Moderator đề xuất khóa'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => setState(() => _currentIndex = 3),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Biểu đồ cột 7 ngày gần nhất
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Đơn hàng 7 ngày gần nhất',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 130,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: chart.map((item) {
+                        final count =
+                            (item['orders_count'] as num?)?.toInt() ?? 0;
+                        final label = item['label']?.toString() ?? '';
+                        final h = (count / maxOrders) * 86.0;
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              '$count',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              width: 22,
+                              height: count > 0 ? h.clamp(10, 86) : 4,
+                              decoration: BoxDecoration(
+                                color: count > 0
+                                    ? AppTheme.adminAccent
+                                    : const Color(0xFFE2E8F0),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: AppTheme.textSecondary),
+                            ),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          if (_orders.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(18),
-                child: Center(child: Text('Chưa có đơn hàng nào.')),
-              ),
-            )
-          else
-            ..._orders.take(10).map((o) {
-              final book = o['textbook'] as Map<String, dynamic>?;
-              final buyer = o['buyer'] as Map<String, dynamic>?;
-              final status = o['order_status']?.toString() ?? 'pending';
-              final statusColor = status == 'completed'
-                  ? Colors.green
-                  : (status == 'cancelled' ? Colors.red : Colors.orange);
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  title: Text(
-                    book?['title']?.toString() ?? 'Sản phẩm',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: [
-                        _statusPill(status.toUpperCase(), statusColor),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            buyer?['full_name']?.toString() ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  trailing: Text(
-                    currencyFmt.format(o['amount'] ?? 0),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.primaryColor,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                ),
-              );
-            }),
         ],
       ),
     );
   }
 
-  Widget _buildPayoutsTab(NumberFormat currencyFmt) {
-    final payosOrders =
-        _orders.where((o) => o['payment_method'] == 'payos').toList();
-
-    if (payosOrders.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.payments_outlined, size: 54, color: Colors.grey.shade400),
-            const SizedBox(height: 10),
-            const Text('Chưa có đơn thanh toán PayOS nào.'),
-          ],
+  Widget _buildPayoutList(List<Map<String, dynamic>> list, NumberFormat fmt) {
+    if (list.isEmpty) {
+      return const Center(
+        child: Text(
+          'Không có đơn hàng nào trong mục này.',
+          style: TextStyle(color: AppTheme.textSecondary),
         ),
       );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.all(14),
-      itemCount: payosOrders.length,
+      itemCount: list.length,
       itemBuilder: (_, i) {
-        final o = payosOrders[i];
+        final o = list[i];
         final book = o['textbook'] as Map<String, dynamic>?;
         final seller = o['seller'] as Map<String, dynamic>?;
         final amount = (o['amount'] as num?)?.toInt() ?? 0;
-        final fee = (o['platform_fee'] as num?)?.toInt() ??
-            (amount * 0.05).round();
-        final payout =
-            (o['seller_payout'] as num?)?.toInt() ?? (amount - fee);
-        final payoutStatus = o['payout_status']?.toString() ?? 'pending';
-        final isCompleted = o['order_status'] == 'completed';
+        final rawFee = (o['platform_fee'] as num?)?.toInt() ?? 0;
+        final fee = rawFee > 0 ? rawFee : (amount * 0.05).round();
+        final payout = amount - fee;
+        final isWaiting = o['order_status'] == 'waiting_payout';
         final bankName = seller?['bank_name']?.toString();
         final accNum = seller?['bank_account_number']?.toString();
         final accName = seller?['bank_account_name']?.toString();
+        final hasBank = bankName != null && accNum != null && accNum.isNotEmpty;
 
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
@@ -484,19 +512,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
+                            fontWeight: FontWeight.w700, fontSize: 15),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _statusPill(
-                      payoutStatus == 'disbursed'
-                          ? 'Đã giải ngân'
-                          : (isCompleted ? 'Chờ giải ngân' : 'Đang giữ hộ'),
-                      payoutStatus == 'disbursed'
-                          ? Colors.green
-                          : (isCompleted ? AppTheme.primaryColor : Colors.orange),
+                    StatusBadge(
+                      code: o['order_status']?.toString() ?? 'waiting_payout',
+                      isOrder: true,
                     ),
                   ],
                 ),
@@ -514,9 +535,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('Tổng thu',
-                              style:
-                                  TextStyle(fontSize: 11, color: Colors.grey)),
-                          Text(currencyFmt.format(amount),
+                              style: TextStyle(
+                                  fontSize: 11, color: AppTheme.textSecondary)),
+                          Text(fmt.format(amount),
                               style:
                                   const TextStyle(fontWeight: FontWeight.w700)),
                         ],
@@ -525,57 +546,114 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('Phí sàn (5%)',
-                              style:
-                                  TextStyle(fontSize: 11, color: Colors.grey)),
-                          Text(currencyFmt.format(fee),
                               style: TextStyle(
+                                  fontSize: 11, color: AppTheme.textSecondary)),
+                          Text(fmt.format(fee),
+                              style: const TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.orange.shade800)),
+                                  color: AppTheme.accentAmber)),
                         ],
                       ),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           const Text('Trả người bán',
-                              style:
-                                  TextStyle(fontSize: 11, color: Colors.grey)),
-                          Text(currencyFmt.format(payout),
+                              style: TextStyle(
+                                  fontSize: 11, color: AppTheme.textSecondary)),
+                          Text(fmt.format(payout),
                               style: const TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.primaryColor)),
+                                  color: AppTheme.userPrimary)),
                         ],
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(Icons.account_balance_rounded,
-                        size: 16, color: AppTheme.primaryColor),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        (bankName != null && accNum != null)
-                            ? '${seller?['full_name'] ?? ''} • $bankName - $accNum ($accName)'
-                            : '${seller?['full_name'] ?? ''} • Chưa cập nhật STK',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: (bankName != null)
-                              ? const Color(0xFF334155)
-                              : Colors.red.shade700,
+                if (hasBank)
+                  Row(
+                    children: [
+                      const Icon(Icons.account_balance_rounded,
+                          size: 16, color: AppTheme.adminPrimary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${seller?['full_name'] ?? ''} • $bankName - $accNum ($accName)',
+                          style: const TextStyle(fontSize: 12.5),
                         ),
                       ),
+                      IconButton(
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        tooltip: 'Copy STK',
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: accNum));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text('Đã copy số tài khoản!')),
+                          );
+                        },
+                      ),
+                    ],
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                  ],
-                ),
-                if (payoutStatus != 'disbursed' && isCompleted) ...[
-                  const SizedBox(height: 12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 18, color: Color(0xFFB91C1C)),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            'Người bán chưa cập nhật STK ngân hàng.',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFFB91C1C),
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            await _service
+                                .remindSellerBank(o['id'].toString());
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content:
+                                        Text('Đã gửi nhắc nhở cập nhật STK!')),
+                              );
+                            }
+                          },
+                          child: const Text('Nhắc cập nhật'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (isWaiting && hasBank) ...[
+                  const SizedBox(height: 10),
                   ElevatedButton.icon(
-                    onPressed: () => _disburseOrder(o['id'].toString()),
-                    icon: const Icon(Icons.send_rounded),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.adminAccent),
+                    onPressed: () =>
+                        _disburseDialog(o['id'].toString(), payout),
+                    icon: const Icon(Icons.send_rounded, size: 18),
                     label: const Text('Xác nhận đã chuyển tiền'),
+                  ),
+                ],
+                if (!isWaiting &&
+                    o['payout_tx_code'] != null &&
+                    o['payout_tx_code'].toString().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Mã giao dịch: ${o['payout_tx_code']}',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.userPrimary,
+                        fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -586,155 +664,351 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildBooksTab(NumberFormat currencyFmt) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: _books.length,
-      itemBuilder: (_, i) {
-        final b = _books[i];
-        final thumb = b.imageUrls.isNotEmpty ? b.imageUrls.first : null;
-        return Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            leading: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: 52,
-                height: 52,
-                color: const Color(0xFFEEF2FF),
-                child: thumb != null
-                    ? CachedNetworkImage(imageUrl: thumb, fit: BoxFit.cover)
-                    : const Icon(Icons.menu_book_rounded,
-                        color: AppTheme.primaryColor),
-              ),
-            ),
-            title: Text(
-              b.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${b.seller?.fullName ?? 'Ẩn danh'} • ${b.displayUniversity}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  b.isExchange
-                      ? 'Trao đổi • ${b.status}'
-                      : '${currencyFmt.format(b.price)} • ${b.status}',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryColor,
-                  ),
-                ),
+  Widget _buildPayoutsTab(NumberFormat fmt) {
+    final waiting = _orders
+        .where((o) =>
+            o['payment_method'] == 'payos' &&
+            o['order_status'] == 'waiting_payout')
+        .toList();
+    final completed = _orders
+        .where((o) =>
+            o['payment_method'] == 'payos' && o['order_status'] == 'completed')
+        .toList();
+
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            child: TabBar(
+              indicatorColor: AppTheme.adminPrimary,
+              labelColor: AppTheme.adminPrimary,
+              unselectedLabelColor: AppTheme.textSecondary,
+              tabs: [
+                Tab(text: 'Chờ giải ngân (${waiting.length})'),
+                Tab(text: 'Đã giải ngân (${completed.length})'),
               ],
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
-              onPressed: () => _confirmDeleteBook(b),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _buildPayoutList(waiting, fmt),
+                _buildPayoutList(completed, fmt),
+              ],
             ),
           ),
-        );
-      },
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostsTab(NumberFormat fmt) {
+    const statuses = {
+      'all': 'Tất cả',
+      'pending_approval': 'Chờ duyệt',
+      'available': 'Đang bán',
+      'rejected': 'Bị từ chối',
+      'removed': 'Đã gỡ',
+    };
+
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          height: 54,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: statuses.entries.map((e) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(e.value),
+                  selected: _postStatusFilter == e.key,
+                  onSelected: (_) {
+                    setState(() => _postStatusFilter = e.key);
+                    _loadAll();
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _books.isEmpty
+              ? const Center(child: Text('Không có bài đăng nào.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(14),
+                  itemCount: _books.length,
+                  itemBuilder: (_, i) {
+                    final b = _books[i];
+                    final thumb =
+                        b.imageUrls.isNotEmpty ? b.imageUrls.first : null;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            color: const Color(0xFFF1F5F9),
+                            child: thumb != null
+                                ? CachedNetworkImage(
+                                    imageUrl: thumb, fit: BoxFit.cover)
+                                : const Icon(Icons.menu_book_rounded),
+                          ),
+                        ),
+                        title: Text(
+                          b.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              StatusBadge(code: b.status),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  b.isExchange
+                                      ? 'Trao đổi'
+                                      : fmt.format(b.price),
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              color: AppTheme.accentRose),
+                          onPressed: () async {
+                            await _service.deleteTextbook(b.id);
+                            _loadAll();
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
   Widget _buildUsersTab() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: _users.length,
-      itemBuilder: (_, i) {
-        final u = _users[i];
-        final isAdmin = u['role'] == 'admin';
-        final name = u['full_name']?.toString() ?? 'Sinh viên';
-        return Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: ListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            leading: CircleAvatar(
-              backgroundColor: isAdmin
-                  ? Colors.deepPurple.withValues(alpha: 0.14)
-                  : AppTheme.primaryColor.withValues(alpha: 0.12),
-              child: Text(
-                name.isNotEmpty ? name[0].toUpperCase() : 'U',
-                style: TextStyle(
-                  color: isAdmin ? Colors.deepPurple : AppTheme.primaryColor,
-                  fontWeight: FontWeight.w800,
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Column(
+            children: [
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Tìm theo tên hoặc email...',
+                  prefixIcon: Icon(Icons.search_rounded, size: 20),
+                ),
+                onSubmitted: (v) {
+                  setState(() => _userSearch = v);
+                  _loadAll();
+                },
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in {
+                      null: 'Tất cả Role',
+                      'user': 'Thành viên',
+                      'moderator': 'Moderator',
+                      'admin': 'Admin',
+                    }.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(entry.value,
+                              style: const TextStyle(fontSize: 12)),
+                          selected: _userRoleFilter == entry.key,
+                          onSelected: (_) {
+                            setState(() => _userRoleFilter = entry.key);
+                            _loadAll();
+                          },
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
-            title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(
-              '${u['email'] ?? ''}\n${u['university'] ?? 'Chưa cập nhật trường'}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            isThreeLine: true,
-            trailing: _statusPill(
-              isAdmin ? 'ADMIN' : 'SINH VIÊN',
-              isAdmin ? Colors.deepPurple : AppTheme.primaryColor,
-            ),
+            ],
           ),
-        );
-      },
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(14),
+            itemCount: _users.length,
+            itemBuilder: (_, i) {
+              final u = _users[i];
+              final role = u['role']?.toString() ?? 'user';
+              final isLocked = u['is_locked'] == true;
+              final name = u['full_name']?.toString() ?? 'Thành viên';
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  onTap: () => _openUserActionSheet(u),
+                  leading: CircleAvatar(
+                    backgroundColor: role == 'admin'
+                        ? AppTheme.adminPrimary
+                        : role == 'moderator'
+                            ? AppTheme.modSoft
+                            : AppTheme.userSoft,
+                    child: Text(
+                      name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: role == 'admin'
+                            ? Colors.white
+                            : role == 'moderator'
+                                ? AppTheme.modPrimary
+                                : AppTheme.userPrimary,
+                      ),
+                    ),
+                  ),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: Text(name,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      if (isLocked) ...[
+                        const SizedBox(width: 6),
+                        const Icon(Icons.lock_rounded,
+                            size: 14, color: AppTheme.accentRose),
+                      ],
+                    ],
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${u['email'] ?? ''}\n${u['university'] ?? u['area'] ?? 'Chưa cập nhật trường/khu vực'}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          AccountBadge(
+                            accountType:
+                                u['account_type']?.toString() ?? 'student',
+                            isVerified: u['is_verified'] == true,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              role.toUpperCase(),
+                              style: const TextStyle(
+                                  fontSize: 10, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final currencyFmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final fmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final titles = [
+      'Tổng quan Admin',
+      'Giải ngân PayOS',
+      'Quản lý bài đăng',
+      'Quản lý người dùng',
+    ];
     final tabs = [
-      _buildOverviewTab(currencyFmt),
-      _buildPayoutsTab(currencyFmt),
-      _buildBooksTab(currencyFmt),
+      _buildOverviewTab(fmt),
+      _buildPayoutsTab(fmt),
+      _buildPostsTab(fmt),
       _buildUsersTab(),
     ];
 
-    return Scaffold(
-      body: Column(
-        children: [
-          _buildHeader(),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : tabs[_currentIndex],
-          ),
-        ],
+    return Theme(
+      data: AppTheme.buildTheme(
+        seed: AppTheme.adminPrimary,
+        brightness: Theme.of(context).brightness,
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (i) => setState(() => _currentIndex = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard_rounded),
-            label: 'Tổng quan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Giải ngân',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2_rounded),
-            label: 'Bài đăng',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.group_outlined),
-            selectedIcon: Icon(Icons.group_rounded),
-            label: 'Người dùng',
-          ),
-        ],
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(titles[_currentIndex]),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _loadAll,
+            ),
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              tooltip: 'Đăng xuất',
+              onPressed: () => context.read<AuthProvider>().logout(),
+            ),
+          ],
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : tabs[_currentIndex],
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (i) => setState(() => _currentIndex = i),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.dashboard_outlined),
+              selectedIcon: Icon(Icons.dashboard_rounded),
+              label: 'Tổng quan',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+              label: 'Giải ngân',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2_rounded),
+              label: 'Bài đăng',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.group_outlined),
+              selectedIcon: Icon(Icons.group_rounded),
+              label: 'Người dùng',
+            ),
+          ],
+        ),
       ),
     );
   }
