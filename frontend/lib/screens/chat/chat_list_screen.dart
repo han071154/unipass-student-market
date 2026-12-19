@@ -41,8 +41,41 @@ class _ChatListScreenState extends State<ChatListScreen> {
           }
           final rooms = snapshot.data ?? [];
           if (rooms.isEmpty) {
-            return const Center(
-              child: Text('Chưa có cuộc trò chuyện nào.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 48,
+                        color: Color(0xFF4F46E5),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Chưa có cuộc trò chuyện nào',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Hãy mở một sản phẩm bất kỳ và bấm Nhắn tin để trao đổi với người bán.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 

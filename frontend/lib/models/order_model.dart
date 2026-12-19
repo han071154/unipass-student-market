@@ -4,8 +4,11 @@ class OrderModel {
   final String buyerId;
   final String sellerId;
   final int amount;
+  final int platformFee;
+  final int sellerPayout;
   final String paymentMethod;
   final String paymentStatus;
+  final String payoutStatus;
   final String? checkoutUrl;
   final String? qrCode;
   final String orderStatus;
@@ -22,8 +25,11 @@ class OrderModel {
     required this.buyerId,
     required this.sellerId,
     required this.amount,
+    this.platformFee = 0,
+    this.sellerPayout = 0,
     required this.paymentMethod,
     required this.paymentStatus,
+    this.payoutStatus = 'none',
     this.checkoutUrl,
     this.qrCode,
     required this.orderStatus,
@@ -47,8 +53,11 @@ class OrderModel {
       buyerId: json['buyer_id']?.toString() ?? '',
       sellerId: json['seller_id']?.toString() ?? '',
       amount: (json['amount'] as num?)?.toInt() ?? 0,
+      platformFee: (json['platform_fee'] as num?)?.toInt() ?? 0,
+      sellerPayout: (json['seller_payout'] as num?)?.toInt() ?? 0,
       paymentMethod: json['payment_method']?.toString() ?? 'cod',
       paymentStatus: json['payment_status']?.toString() ?? 'pending',
+      payoutStatus: json['payout_status']?.toString() ?? 'none',
       checkoutUrl: json['checkout_url']?.toString(),
       qrCode: json['qr_code']?.toString(),
       orderStatus: json['order_status']?.toString() ?? 'pending',

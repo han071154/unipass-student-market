@@ -9,6 +9,7 @@ import '../../providers/textbook_provider.dart';
 import '../../services/chat_realtime_service.dart';
 import '../../services/order_service.dart';
 import '../../widgets/rating_stars.dart';
+import '../auth/login_screen.dart';
 import '../chat/chat_room_screen.dart';
 import '../profile/user_rating_screen.dart';
 
@@ -308,26 +309,32 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.chat_bubble_outline),
                         label: const Text('Nhắn tin'),
-                        onPressed: currentUser == null
-                            ? null
-                            : () {
-                                final roomId = ChatRealtimeService.buildRoomId(
-                                  currentUser.id,
-                                  book.sellerId,
-                                  textbookId: book.id,
-                                );
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ChatRoomScreen(
-                                      roomId: roomId,
-                                      peerId: book.sellerId,
-                                      peerName:
-                                          book.seller?.fullName ?? 'Người bán',
-                                      textbook: book,
-                                    ),
-                                  ),
-                                );
-                              },
+                        onPressed: () async {
+                          if (currentUser == null) {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const LoginScreen(),
+                              ),
+                            );
+                            return;
+                          }
+                          final roomId = ChatRealtimeService.buildRoomId(
+                            currentUser.id,
+                            book.sellerId,
+                            textbookId: book.id,
+                          );
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ChatRoomScreen(
+                                roomId: roomId,
+                                peerId: book.sellerId,
+                                peerName:
+                                    book.seller?.fullName ?? 'Người bán',
+                                textbook: book,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -335,7 +342,17 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
                       child: ElevatedButton(
                         onPressed:
                             (book.status == 'available' && !_isOrdering)
-                                ? _openOrderDialog
+                                ? () async {
+                                    if (currentUser == null) {
+                                      await Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => const LoginScreen(),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    _openOrderDialog();
+                                  }
                                 : null,
                         child: Text(
                           book.status == 'available'

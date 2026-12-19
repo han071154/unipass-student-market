@@ -214,20 +214,34 @@ class _PostBookScreenState extends State<PostBookScreen> {
                     if (_images.length < 4)
                       InkWell(
                         onTap: _showImageSourceSheet,
+                        borderRadius: BorderRadius.circular(14),
                         child: Container(
-                          width: 90,
+                          width: 92,
                           margin: const EdgeInsets.only(right: 10),
                           decoration: BoxDecoration(
-                            border: Border.all(color: Colors.grey.shade400),
-                            borderRadius: BorderRadius.circular(12),
+                            color: const Color(0xFFEEF2FF),
+                            border: Border.all(
+                              color: const Color(0xFF6366F1),
+                              width: 1.5,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.add_a_photo_outlined),
+                              const Icon(
+                                Icons.add_a_photo_rounded,
+                                color: Color(0xFF4F46E5),
+                              ),
                               const SizedBox(height: 4),
-                              Text('${_images.length}/4 ảnh',
-                                  style: const TextStyle(fontSize: 12)),
+                              Text(
+                                '${_images.length}/4 ảnh',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF4F46E5),
+                                ),
+                              ),
                             ],
                           ),
                         ),

@@ -149,6 +149,89 @@ async function login(req, res, next) {
 }
 
 /**
+ * POST /api/auth/google
+ * Xác thực Google id_token từ Flutter và đăng nhập / tự tạo tài khoản
+ */
+async function googleLogin(req, res, next) {
+  try {
+    const { id_token } = req.body;
+    if (!id_token) {
+      return res.status(400).json({
+        success: false,
+        message: 'Thiếu id_token từ Google.',
+      });
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({
+        success: false,
+        message: 'Google token không hợp lệ hoặc đã hết hạn.',
+      });
+    }
+
+    const payload = await verifyRes.json();
+    const expectedClientId = process.env.GOOGLE_CLIENT_ID;
+    if (expectedClientId && payload.aud !== expectedClientId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Google token không khớp Client ID của ứng dụng.',
+      });
+    }
+
+    if (!payload.email || payload.email_verified !== 'true') {
+      return res.status(401).json({
+        success: false,
+        message: 'Tài khoản Google chưa xác minh email.',
+      });
+    }
+
+    const supabase = getSupabaseClient();
+    const normalizedEmail = payload.email.trim().toLowerCase();
+
+    let { data: user, error: findErr } = await supabase
+      .from('users')
+      .select('*')
+      .eq('email', normalizedEmail)
+      .maybeSingle();
+
+    if (findErr) throw findErr;
+
+    if (!user) {
+      const { data: createdUser, error: insertErr } = await supabase
+        .from('users')
+        .insert({
+          full_name: payload.name || normalizedEmail.split('@')[0],
+          email: normalizedEmail,
+          password_hash: 'GOOGLE_OAUTH_NO_PASSWORD',
+          role: 'user',
+          avatar_url: payload.picture || null,
+        })
+        .select('*')
+        .single();
+
+      if (insertErr) throw insertErr;
+      user = createdUser;
+    }
+
+    const token = signUserToken(user);
+
+    return res.json({
+      success: true,
+      message: 'Đăng nhập Google thành công.',
+      data: {
+        token,
+        user: sanitizeUser(user),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
  * GET /api/auth/me
  */
 async function getMe(req, res, next) {
@@ -177,8 +260,48 @@ async function getMe(req, res, next) {
   }
 }
 
+/**
+ * PUT /api/auth/bank-info
+ * Người bán cập nhật thông tin ngân hàng để Admin giải ngân khi giao dịch PayOS
+ */
+async function updateBankInfo(req, res, next) {
+  try {
+    const { bank_name, bank_account_number, bank_account_name } = req.body;
+    if (!bank_name || !bank_account_number || !bank_account_name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập đầy đủ Tên ngân hàng, Số tài khoản và Tên chủ tài khoản.',
+      });
+    }
+
+    const supabase = getSupabaseClient();
+    const { data: updated, error } = await supabase
+      .from('users')
+      .update({
+        bank_name: bank_name.trim(),
+        bank_account_number: bank_account_number.trim(),
+        bank_account_name: bank_account_name.trim().toUpperCase(),
+      })
+      .eq('id', req.user.id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    return res.json({
+      success: true,
+      message: 'Đã lưu thông tin ngân hàng nhận tiền.',
+      data: sanitizeUser(updated),
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
+  googleLogin,
   getMe,
+  updateBankInfo,
 };

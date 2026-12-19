@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS users (
     student_id TEXT,
     university TEXT,
     avatar_url TEXT,
+    bank_name TEXT,
+    bank_account_number TEXT,
+    bank_account_name TEXT,
     rating_avg NUMERIC(3, 2) NOT NULL DEFAULT 0.00,
     rating_count INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -48,11 +51,16 @@ CREATE TABLE IF NOT EXISTS orders (
     buyer_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     seller_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     amount INTEGER NOT NULL CHECK (amount >= 0),
+    platform_fee INTEGER NOT NULL DEFAULT 0 CHECK (platform_fee >= 0),
+    seller_payout INTEGER NOT NULL DEFAULT 0 CHECK (seller_payout >= 0),
     payment_method TEXT NOT NULL DEFAULT 'cod' CHECK (
         payment_method IN ('cod', 'payos')
     ),
     payment_status TEXT NOT NULL DEFAULT 'pending' CHECK (
         payment_status IN ('pending', 'paid', 'failed')
+    ),
+    payout_status TEXT NOT NULL DEFAULT 'none' CHECK (
+        payout_status IN ('none', 'pending', 'disbursed')
     ),
     payos_order_code BIGINT UNIQUE,
     checkout_url TEXT,

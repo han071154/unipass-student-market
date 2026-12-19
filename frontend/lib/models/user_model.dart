@@ -6,6 +6,9 @@ class UserModel {
   final String? studentId;
   final String? university;
   final String? avatarUrl;
+  final String? bankName;
+  final String? bankAccountNumber;
+  final String? bankAccountName;
   final double ratingAvg;
   final int ratingCount;
 
@@ -17,9 +20,18 @@ class UserModel {
     this.studentId,
     this.university,
     this.avatarUrl,
+    this.bankName,
+    this.bankAccountNumber,
+    this.bankAccountName,
     this.ratingAvg = 0.0,
     this.ratingCount = 0,
   });
+
+  bool get hasBankInfo =>
+      bankName != null &&
+      bankName!.isNotEmpty &&
+      bankAccountNumber != null &&
+      bankAccountNumber!.isNotEmpty;
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
@@ -30,6 +42,9 @@ class UserModel {
       studentId: json['student_id']?.toString(),
       university: json['university']?.toString(),
       avatarUrl: json['avatar_url']?.toString(),
+      bankName: json['bank_name']?.toString(),
+      bankAccountNumber: json['bank_account_number']?.toString(),
+      bankAccountName: json['bank_account_name']?.toString(),
       ratingAvg: (json['rating_avg'] as num?)?.toDouble() ?? 0.0,
       ratingCount: (json['rating_count'] as num?)?.toInt() ?? 0,
     );
@@ -44,6 +59,9 @@ class UserModel {
       'student_id': studentId,
       'university': university,
       'avatar_url': avatarUrl,
+      'bank_name': bankName,
+      'bank_account_number': bankAccountNumber,
+      'bank_account_name': bankAccountName,
       'rating_avg': ratingAvg,
       'rating_count': ratingCount,
     };
