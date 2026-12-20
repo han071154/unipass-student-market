@@ -151,16 +151,20 @@ class AuthProvider extends ChangeNotifier {
 
       final auth = await account.authentication;
       final idToken = auth.idToken;
-      if (idToken == null || idToken.isEmpty) {
+      final accessToken = auth.accessToken;
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
         _error =
-            'Không lấy được Google ID Token. Hãy kiểm tra cấu hình Web Client ID / SHA-1.';
+            'Không lấy được Google Token. Hãy kiểm tra cấu hình Web Client ID / SHA-1.';
         _isGoogleLoading = false;
         notifyListeners();
         return false;
       }
 
       final res = await _dio.post('/auth/google', data: {
-        'id_token': idToken,
+        if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
+        if (accessToken != null && accessToken.isNotEmpty)
+          'access_token': accessToken,
       });
       final data = res.data['data'] as Map<String, dynamic>;
       _token = data['token']?.toString();
