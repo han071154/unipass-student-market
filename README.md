@@ -70,6 +70,21 @@ unipass-student-market/
 
 ---
 
+## 🚀 Trải nghiệm trực tuyến & Tài khoản Demo
+
+- **Web Demo (GitHub Pages):** `https://han071154.github.io/unipass-student-market/`
+- **Backend API (Render):** `https://unipass-student-market-api.onrender.com/api/health`
+- **Tải file APK Android:** Vào mục **Releases** ở cột phải trên GitHub để tải bản `app-release.apk`.
+
+| Vai trò | Email | Mật khẩu |
+| :--- | :--- | :--- |
+| **Sinh viên (`user`)** | `sinhvien1@unipass.edu.vn` | `123456` |
+| **Người dùng ngoài (`general`)** | `ngoai@unipass.test` | `123456` |
+| **Kiểm duyệt viên (`moderator`)** | `mod@unipass.edu.vn` | `123456` |
+| **Quản trị viên (`admin`)** | `admin@unipass.edu.vn` | `123456` |
+
+---
+
 ## 📱 Giao diện ứng dụng (Screenshots)
 
 <table>
