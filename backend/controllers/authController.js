@@ -173,37 +173,54 @@ async function login(req, res, next) {
 
 /**
  * POST /api/auth/google
+ * Hỗ trợ cả id_token (Android/iOS) và access_token (Flutter Web)
  */
 async function googleLogin(req, res, next) {
   try {
-    const { id_token } = req.body;
-    if (!id_token) {
+    const { id_token, access_token } = req.body;
+    if (!id_token && !access_token) {
       return res.status(400).json({
         success: false,
-        message: 'Thiếu id_token từ Google.',
+        message: 'Thiếu id_token hoặc access_token từ Google.',
       });
     }
 
-    const verifyRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`
-    );
-    if (!verifyRes.ok) {
-      return res.status(401).json({
-        success: false,
-        message: 'Google token không hợp lệ hoặc đã hết hạn.',
-      });
+    let payload = null;
+    if (id_token) {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(id_token)}`
+      );
+      if (!verifyRes.ok) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google ID token không hợp lệ hoặc đã hết hạn.',
+        });
+      }
+      payload = await verifyRes.json();
+      const expectedClientId = process.env.GOOGLE_CLIENT_ID;
+      if (expectedClientId && payload.aud !== expectedClientId) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google token không khớp Client ID của ứng dụng.',
+        });
+      }
+    } else {
+      const userInfoRes = await fetch(
+        'https://www.googleapis.com/oauth2/v3/userinfo',
+        { headers: { Authorization: `Bearer ${access_token}` } }
+      );
+      if (!userInfoRes.ok) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google access token không hợp lệ hoặc đã hết hạn.',
+        });
+      }
+      payload = await userInfoRes.json();
     }
 
-    const payload = await verifyRes.json();
-    const expectedClientId = process.env.GOOGLE_CLIENT_ID;
-    if (expectedClientId && payload.aud !== expectedClientId) {
-      return res.status(401).json({
-        success: false,
-        message: 'Google token không khớp Client ID của ứng dụng.',
-      });
-    }
-
-    if (!payload.email || payload.email_verified !== 'true') {
+    const emailVerified =
+      payload.email_verified === true || payload.email_verified === 'true';
+    if (!payload.email || !emailVerified) {
       return res.status(401).json({
         success: false,
         message: 'Tài khoản Google chưa xác minh email.',
