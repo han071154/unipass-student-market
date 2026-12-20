@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -133,11 +133,13 @@ class AuthProvider extends ChangeNotifier {
       const webClientId = String.fromEnvironment(
         'GOOGLE_WEB_CLIENT_ID',
         defaultValue:
-            '945642887266-8dpg79qf6dkq1gh7nnq28bqj6tphe68v.apps.googleusercontent.com',
+            '945642887266-r8svuer0s20m4isd4jjgu6m44jfnt55d.apps.googleusercontent.com',
       );
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
-        serverClientId: webClientId.isNotEmpty ? webClientId : null,
+        clientId: kIsWeb && webClientId.isNotEmpty ? webClientId : null,
+        serverClientId:
+            !kIsWeb && webClientId.isNotEmpty ? webClientId : null,
       );
 
       final account = await googleSignIn.signIn();

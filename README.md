@@ -1,91 +1,114 @@
-# 🎓 UniPass — Chợ Trao Đổi Đồ Cũ & Giáo Trình Sinh Viên
+<div align="center">
 
-![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Express.js](https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
-![Gemini AI](https://img.shields.io/badge/Gemini_AI-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+# UniPass — Student & Campus Marketplace
 
-**UniPass** là nền tảng di động kết nối **Sinh viên, Cựu sinh viên và Người dùng khu vực** mua bán, trao đổi giáo trình và đồ dùng cũ một cách an toàn. Hệ thống tích hợp **AI gợi ý giá & mô tả**, **Chat Realtime** và cơ chế **thanh toán giữ tiền hộ (Escrow) qua PayOS**.
+**Nền tảng di động & web trao đổi đồ cũ, giáo trình an toàn cho sinh viên, cựu sinh viên và cộng đồng khu vực.**
+
+[![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Express.js](https://img.shields.io/badge/Express.js-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com)
+[![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com)
+[![Gemini AI](https://img.shields.io/badge/Gemini_AI-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/features/actions)
+
+[Web Demo](https://han071154.github.io/unipass-student-market/) · [API Health Check](https://unipass-student-market-api.onrender.com/api/health) · [Tải Android APK (Releases)](https://github.com/han071154/unipass-student-market/releases)
+
+</div>
 
 ---
 
-## ✨ Tính năng nổi bật (Phân quyền 3 Role)
+## Tổng quan
 
-### 1. Thành viên (`User`: Sinh viên / Cựu SV / Cá nhân)
+**UniPass** giải quyết bài toán mua bán và trao đổi giáo trình, đồ dùng sinh viên an toàn, minh bạch bằng mô hình **phân quyền 3 cấp (`User` / `Moderator` / `Admin`)**, kết hợp **xác thực đa đối tượng**, **gợi ý giá bằng Gemini AI**, **nhắn tin thời gian thực** và **thanh toán giữ tiền hộ (Escrow) qua PayOS**.
 
-- **Chợ đồ cũ & Giáo trình:** Tìm kiếm, lọc đa điều kiện theo danh mục, trường đại học, khu vực (Quận/Huyện), độ mới và khoảng giá.
-- **Đăng bán thông minh:** Tích hợp **Gemini AI** tự động gợi ý mức giá hợp lý và viết mô tả sản phẩm; hỗ trợ 2 hình thức _Bán_ hoặc _Trao đổi_.
-- **Giao dịch an toàn (Escrow PayOS):** Thanh toán qua mã VietQR (PayOS), sàn giữ tiền hộ cho đến khi người mua xác nhận đã nhận hàng.
-- **Chat Realtime & Uy tín:** Nhắn tin trực tiếp qua Supabase Realtime, lưu tin yêu thích, xác thực danh tính (Tick xanh) và đánh giá sao sau giao dịch.
+---
+
+## Tính năng cốt lõi
+
+### 1. Thành viên (`User`: Sinh viên · Cựu SV · Người dùng ngoài)
+- **Khám phá & lọc thông minh:** Tìm kiếm theo tên sách, môn học; lọc đa điều kiện theo danh mục, trường đại học, khu vực (Quận/Huyện), độ mới và đối tượng đã xác thực.
+- **Đăng bán & Trao đổi có AI hỗ trợ:** Chụp/chọn tối đa 4 ảnh, hỗ trợ hình thức _Bán_ hoặc _Trao đổi_, tích hợp **Gemini AI** gợi ý giá bán và viết mô tả.
+- **Thanh toán an toàn (Escrow PayOS):** Vòng đời đơn hàng 5 trạng thái khép kín (`pending_payment` → `paid_escrow` → `waiting_payout` → `completed` / `cancelled`). Sàn giữ tiền hộ cho đến khi người mua xác nhận đã nhận hàng.
+- **Tương tác & Uy tín:** Chat realtime qua Supabase, lưu tin yêu thích, gửi hồ sơ xác thực cấp huy hiệu, báo cáo tin vi phạm và đánh giá hai chiều sau giao dịch.
 
 ### 2. Cộng tác viên kiểm duyệt (`Moderator`)
-
-- **Kiểm duyệt bài đăng:** Duyệt hoặc từ chối bài đăng mới kèm lý do, chặn tin rác/quảng cáo công nghiệp.
-- **Xác thực đa đối tượng:** Duyệt hồ sơ cấp huy hiệu cho Sinh viên, Cựu sinh viên và Cá nhân.
-- **Xử lý báo cáo:** Kiểm tra và gỡ bỏ các bài đăng vi phạm do cộng đồng báo cáo.
+- **Duyệt bài đăng:** Kiểm duyệt các bài ở trạng thái chờ duyệt (`pending_approval`), chấp nhận hiển thị hoặc từ chối kèm lý do.
+- **Xử lý báo cáo vi phạm:** Bỏ qua, gỡ bài kèm cảnh cáo hoặc gỡ bài và đề xuất Admin khóa tài khoản.
+- **Xác thực danh tính:** Xem ảnh giấy tờ phóng to và cấp huy hiệu tương ứng cho từng loại tài khoản (`student`, `alumni`, `general`).
 
 ### 3. Quản trị viên (`Admin`)
-
-- **Dashboard tài chính:** Theo dõi doanh thu phí sàn (5%), tổng giá trị giao dịch (GMV) và số lượng người dùng/bài đăng.
-- **Giải ngân PayOS:** Quản lý dòng tiền giữ hộ, đối soát phí sàn (5%) và xác nhận chuyển khoản (95%) về tài khoản ngân hàng của người bán.
-- **Quản lý hệ thống:** Cấp/thu hồi quyền `Moderator`, khóa/mở khóa tài khoản vi phạm.
-
----
-
-## 🛠️ Công nghệ sử dụng
-
-| Thành phần              | Công nghệ / Thư viện                                                                |
-| :---------------------- | :---------------------------------------------------------------------------------- |
-| **Frontend (Mobile)**   | Flutter & Dart (`dio`, `provider`, `supabase_flutter`, `image_picker`)              |
-| **Backend (REST API)**  | Node.js, Express.js (`jsonwebtoken`, `bcryptjs`, `multer`, `@supabase/supabase-js`) |
-| **Database & Realtime** | Supabase (PostgreSQL, Supabase Storage, Supabase Realtime)                          |
-| **Tích hợp mở rộng**    | Gemini API (`@google/generative-ai`), PayOS (`@payos/node`)                         |
+- **Dashboard tài chính:** Thống kê doanh thu phí sàn **5%**, tổng khối lượng giao dịch (GMV), biểu đồ đơn hàng 7 ngày gần nhất và khối cảnh báo cần xử lý ngay.
+- **Đối soát & Giải ngân PayOS:** Quản lý 2 danh sách _Chờ giải ngân_ và _Đã giải ngân_, sao chép nhanh STK người bán, nhắc cập nhật STK và lưu mã giao dịch giải ngân (`payout_tx_code`).
+- **Quản trị hệ thống:** Lọc bài đăng theo trạng thái; tìm kiếm, cấp/thu hồi quyền `Moderator` theo khu vực và khóa/mở khóa tài khoản vi phạm.
 
 ---
 
-## 📂 Cấu trúc thư mục (Monorepo)
+## Công nghệ sử dụng
+
+| Tầng | Công nghệ / Thư viện |
+| :--- | :--- |
+| **Frontend (Mobile & Web)** | Flutter, Dart, `provider`, `dio`, `supabase_flutter`, `image_picker`, `google_sign_in`, `cached_network_image` |
+| **Backend (REST API)** | Node.js, Express.js, `jsonwebtoken`, `bcryptjs`, `multer`, `@supabase/supabase-js` |
+| **Database & Realtime** | Supabase (PostgreSQL, Storage, Realtime) |
+| **AI & Thanh toán** | Google Gemini API (`@google/generative-ai`), PayOS VietQR (`@payos/node`) |
+| **CI/CD & Hosting** | GitHub Actions, Render (Backend API), GitHub Pages (Flutter Web), GitHub Releases (APK) |
+
+---
+
+## Kiến trúc Monorepo
 
 ```text
 unipass-student-market/
+├── .github/workflows/        # CI/CD: analyze/test, deploy Web & build Release APK
 ├── database/
-│   └── schema.sql            # Script khởi tạo bảng & dữ liệu mẫu trên Supabase
+│   ├── schema.sql            # Schema PostgreSQL đầy đủ trên Supabase
+│   └── migration_v2.sql      # Migration nâng cấp 3 Roles & Escrow PayOS
+├── docs/images/              # Ảnh chụp màn hình giao diện Fresh Campus
 ├── backend/                  # Node.js + Express RESTful API
-│   ├── config/               # Cấu hình Supabase, Gemini, PayOS
-│   ├── controllers/          # Xử lý logic nghiệp vụ
-│   ├── middlewares/          # Xác thực JWT, phân quyền & upload ảnh
+│   ├── config/               # Kết nối Supabase DB & Storage
+│   ├── controllers/          # auth, textbook, order, review, report, moderator, admin, ai
+│   ├── middlewares/          # Xác thực JWT, phân quyền Role & upload Multer
 │   ├── routes/               # Định tuyến API endpoints
 │   ├── .env.example          # Mẫu biến môi trường
 │   └── server.js             # Entry point
-└── frontend/                 # Ứng dụng Flutter
-    ├── lib/
-    │   ├── config/           # API URL, Supabase config, App Theme
-    │   ├── models/           # Data models
-    │   ├── providers/        # State management
-    │   ├── screens/          # Giao diện theo 3 Role (User, Moderator, Admin)
-    │   └── services/         # Gọi API & Chat Realtime
-    └── pubspec.yaml
+├── frontend/                 # Ứng dụng Flutter (Android, iOS, Web, Windows)
+│   ├── lib/
+│   │   ├── config/           # API URL, Supabase config, Fresh Campus Theme (Light/Dark)
+│   │   ├── models/           # User, Textbook, Order, Message
+│   │   ├── providers/        # Auth, Textbook, Theme
+│   │   ├── screens/          # auth, market, post, chat, profile, moderator, admin
+│   │   ├── services/         # REST API & Supabase Realtime services
+│   │   └── widgets/          # BookCard, StatusBadge, AccountBadge, RatingStars, ChatBubble
+│   └── pubspec.yaml
+└── render.yaml               # Blueprint triển khai Backend lên Render
 ```
 
+---
+
+## Cài đặt & Chạy local
+
+### 1. Database (Supabase)
+1. Tạo project mới trên [Supabase](https://supabase.com) và tạo Storage bucket **Public** tên `textbook-images`.
+2. Chạy [database/schema.sql](database/schema.sql) trong **SQL Editor**.
+
+### 2. Backend (Node.js)
+```bash
+cd backend
+npm install
+cp .env.example .env   # Điền Supabase, JWT, Google OAuth, Gemini, PayOS keys
+npm run dev
+```
+
+### 3. Frontend (Flutter)
+```bash
+cd frontend
+flutter pub get
+flutter run --dart-define=API_BASE_URL=http://localhost:5000/api
+```
 
 ---
 
-## 🚀 Trải nghiệm trực tuyến & Tài khoản Demo
-
-- **Web Demo (GitHub Pages):** `https://han071154.github.io/unipass-student-market/`
-- **Backend API (Render):** `https://unipass-student-market-api.onrender.com/api/health`
-- **Tải file APK Android:** Vào mục **Releases** ở cột phải trên GitHub để tải bản `app-release.apk`.
-
-| Vai trò | Email | Mật khẩu |
-| :--- | :--- | :--- |
-| **Sinh viên (`user`)** | `sinhvien1@unipass.edu.vn` | `123456` |
-| **Người dùng ngoài (`general`)** | `ngoai@unipass.test` | `123456` |
-| **Kiểm duyệt viên (`moderator`)** | `mod@unipass.edu.vn` | `123456` |
-| **Quản trị viên (`admin`)** | `admin@unipass.edu.vn` | `123456` |
-
----
-
-## 📱 Giao diện ứng dụng (Screenshots)
+## Giao diện ứng dụng
 
 <table>
   <tr>
@@ -104,6 +127,6 @@ unipass-student-market/
 
 ---
 
-## 👤 Tác giả
+## Tác giả
 
 **Phạm Ngọc Hân** — GitHub: [@han071154](https://github.com/han071154)
