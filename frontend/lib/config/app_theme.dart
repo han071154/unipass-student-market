@@ -1,33 +1,52 @@
 import 'package:flutter/material.dart';
 
+/// UniPass – Mint Campus Design Tokens (21/12/2026)
+/// Cả 3 vai trò (User, Moderator, Admin) dùng chung bảng màu Mint Campus,
+/// phân biệt bằng tiêu đề và nhãn vai trò.
 class AppTheme {
-  // Fresh Campus Design Tokens
-  static const Color bgLight = Color(0xFFF8FAFC);
-  static const Color surfaceLight = Color(0xFFFFFFFF);
-  static const Color borderLight = Color(0xFFE2E8F0);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF64748B);
-  static const Color inputFill = Color(0xFFF1F5F9);
+  static const String fontFamily = 'BeVietnamPro';
+
+  static const Color mint = Color(0xFF10B981); // Chính (mint)
+  static const Color mintDark = Color(0xFF047857); // Mint đậm (giá, link, icon)
+  static const Color mintLight = Color(0xFFD1FAE5); // Mint nhạt (nền tab/chip)
+  static const Color onMint = Color(0xFF052E22); // Chữ trên nền mint
+  static const Color accentYellow = Color(0xFFFBBF24); // Nhấn vàng (độ mới)
+
+  static const Color bgLight = Color(0xFFF8FAF9); // Nền mọi màn hình
+  static const Color surfaceLight = Color(0xFFFFFFFF); // Thẻ, BottomNav
+  static const Color borderLight = Color(0xFFE2ECE8);
+  static const Color textPrimary = Color(0xFF10231C); // Chữ chính
+  static const Color textSecondary = Color(0xFF52635C); // Chữ phụ
+  static const Color inputFill = Color(0xFFFFFFFF);
 
   // Dark Mode Tokens
-  static const Color bgDark = Color(0xFF0F172A);
-  static const Color surfaceDark = Color(0xFF1E293B);
-  static const Color borderDark = Color(0xFF334155);
+  static const Color bgDark = Color(0xFF0B1612);
+  static const Color surfaceDark = Color(0xFF13221C);
+  static const Color borderDark = Color(0xFF233A31);
 
-  // Role Accent Colors
-  static const Color userPrimary = Color(0xFF059669); // Emerald
-  static const Color userSoft = Color(0xFFECFDF5);
-  static const Color modPrimary = Color(0xFF0284C7); // Sky/Cyan
-  static const Color modSoft = Color(0xFFF0F9FF);
-  static const Color adminPrimary = Color(0xFF0F172A); // Slate Navy
-  static const Color adminAccent = Color(0xFF10B981); // Finance Green
-  static const Color adminAccentBright = Color(0xFF34D399);
+  // Semantic colors
+  static const Color statusSuccessBg = Color(0xFFD1FAE5);
+  static const Color statusSuccessFg = Color(0xFF065F46);
+  static const Color statusWarningBg = Color(0xFFFEF3C7);
+  static const Color statusWarningFg = Color(0xFF92400E);
+  static const Color statusDangerBg = Color(0xFFFEE2E2);
+  static const Color statusDangerFg = Color(0xFFB91C1C);
+  static const Color statusMutedBg = Color(0xFFE5E7EB);
+  static const Color statusMutedFg = Color(0xFF374151);
 
-  // Backwards-compatible aliases
-  static const Color primaryColor = userPrimary;
-  static const Color secondaryColor = modPrimary;
-  static const Color accentAmber = Color(0xFFD97706);
-  static const Color accentRose = Color(0xFFDC2626);
+  // Aliases kept compatible across existing screens (all unified to Mint Campus)
+  static const Color userPrimary = mintDark;
+  static const Color userSoft = mintLight;
+  static const Color modPrimary = mintDark;
+  static const Color modSoft = mintLight;
+  static const Color adminPrimary = mintDark;
+  static const Color adminAccent = mint;
+  static const Color adminAccentBright = mint;
+
+  static const Color primaryColor = mintDark;
+  static const Color secondaryColor = mint;
+  static const Color accentAmber = Color(0xFFB45309);
+  static const Color accentRose = Color(0xFFB91C1C);
   static const Color scaffoldBg = bgLight;
 
   static const List<String> banks = [
@@ -74,19 +93,21 @@ class AppTheme {
   ];
 
   static ThemeData buildTheme({
-    Color seed = userPrimary,
+    Color seed = mint,
     Brightness brightness = Brightness.light,
   }) {
     final isDark = brightness == Brightness.dark;
     final bg = isDark ? bgDark : bgLight;
     final surface = isDark ? surfaceDark : surfaceLight;
     final border = isDark ? borderDark : borderLight;
-    final onBg = isDark ? const Color(0xFFF8FAFC) : textPrimary;
-    final sub = isDark ? const Color(0xFF94A3B8) : textSecondary;
+    final onBg = isDark ? const Color(0xFFECFDF5) : textPrimary;
+    final sub = isDark ? const Color(0xFF9FB5AC) : textSecondary;
 
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      primary: seed,
+      seedColor: mint,
+      primary: mint,
+      onPrimary: onMint,
+      secondary: mintDark,
       brightness: brightness,
       surface: surface,
     );
@@ -94,6 +115,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: bg,
       appBarTheme: AppBarTheme(
@@ -103,26 +125,26 @@ class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
           color: onBg,
-          fontSize: 20,
+          fontSize: 22,
           fontWeight: FontWeight.w700,
         ),
-        shape: Border(bottom: BorderSide(color: border, width: 1)),
       ),
       cardTheme: CardThemeData(
         color: surface,
-        elevation: 0,
+        elevation: 2,
+        shadowColor: textPrimary.withValues(alpha: 0.15),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: border, width: 1),
+          borderRadius: BorderRadius.circular(20),
         ),
       ),
       dividerTheme: DividerThemeData(color: border, thickness: 1, space: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xFF0F172A) : inputFill,
-        hintStyle: TextStyle(color: sub, fontSize: 14),
+        fillColor: isDark ? const Color(0xFF0E1B16) : const Color(0xFFF1F5F3),
+        hintStyle: TextStyle(color: sub, fontSize: 13.5),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -133,50 +155,74 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: seed, width: 1.5),
+          borderSide: const BorderSide(color: mint, width: 1.6),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: seed,
-          foregroundColor: Colors.white,
+          backgroundColor: mint,
+          foregroundColor: onMint,
           elevation: 0,
           minimumSize: const Size.fromHeight(48),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w700,
+            fontSize: 14.5,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: onBg,
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size.fromHeight(46),
           side: BorderSide(color: border, width: 1.2),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
           ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        selectedColor: mintLight,
+        side: BorderSide(color: border),
+        labelStyle:
+            TextStyle(fontFamily: fontFamily, fontSize: 12.5, color: onBg),
+        secondaryLabelStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12.5,
+          color: onMint,
+          fontWeight: FontWeight.w700,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         elevation: 0,
-        height: 66,
-        indicatorColor: seed.withValues(alpha: isDark ? 0.25 : 0.12),
+        height: 68,
+        indicatorColor: isDark ? mintDark.withValues(alpha: 0.35) : mintLight,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return TextStyle(
-              color: seed,
+              fontFamily: fontFamily,
+              color: isDark ? mintLight : mintDark,
               fontWeight: FontWeight.w700,
               fontSize: 11.5,
             );
           }
-          return TextStyle(color: sub, fontSize: 11.5);
+          return TextStyle(fontFamily: fontFamily, color: sub, fontSize: 11.5);
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: seed);
+            return IconThemeData(color: isDark ? mintLight : mintDark);
           }
           return IconThemeData(color: sub);
         }),
@@ -184,5 +230,5 @@ class AppTheme {
     );
   }
 
-  static ThemeData get lightTheme => buildTheme(seed: userPrimary);
+  static ThemeData get lightTheme => buildTheme(seed: mint);
 }

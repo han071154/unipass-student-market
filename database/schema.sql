@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS orders (
   checkout_url TEXT,
   qr_code TEXT,
   order_status TEXT NOT NULL DEFAULT 'pending_payment' CHECK (
-    order_status IN ('pending_payment', 'paid_escrow', 'waiting_payout', 'pending', 'confirmed', 'completed', 'cancelled')
+    order_status IN ('pending_payment', 'paid_escrow', 'waiting_payout', 'disputed', 'pending', 'confirmed', 'completed', 'cancelled')
   ),
   meetup_location TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS reports (
   reporter_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   reason TEXT NOT NULL,
   details TEXT,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dismissed', 'removed', 'ban_recommended')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dismissed', 'removed', 'ban_recommended', 'ban_approved', 'ban_rejected')),
   resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
   moderator_note TEXT,
   resolved_at TIMESTAMPTZ,
@@ -204,4 +204,15 @@ GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 
-ALTER PUBLICATION supabase_realtime ADD TABLE messages;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'messages'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE messages;
+  END IF;
+END $$;

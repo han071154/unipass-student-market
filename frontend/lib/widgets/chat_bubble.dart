@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_theme.dart';
 import '../models/message_model.dart';
 
 class ChatBubble extends StatelessWidget {
@@ -13,29 +14,39 @@ class ChatBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
+        margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 14),
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.74,
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
         ),
         decoration: BoxDecoration(
-          color: isMe ? theme.colorScheme.primary : Colors.grey.shade200,
+          color: isMe
+              ? AppTheme.mintLight
+              : (isDark ? AppTheme.surfaceDark : Colors.white),
+          border: isMe
+              ? null
+              : Border.all(
+                  color: isDark ? AppTheme.borderDark : AppTheme.borderLight,
+                ),
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isMe ? 16 : 4),
-            bottomRight: Radius.circular(isMe ? 4 : 16),
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(isMe ? 18 : 4),
+            bottomRight: Radius.circular(isMe ? 4 : 18),
           ),
         ),
         child: Text(
           message.content,
           style: TextStyle(
-            color: isMe ? Colors.white : Colors.black87,
-            fontSize: 14.5,
+            color: isMe
+                ? AppTheme.onMint
+                : (isDark ? Colors.white : AppTheme.textPrimary),
+            fontSize: 14,
+            height: 1.35,
           ),
         ),
       ),

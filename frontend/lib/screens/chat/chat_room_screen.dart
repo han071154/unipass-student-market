@@ -157,7 +157,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 final messages = snapshot.data ?? [];
                 if (messages.isEmpty) {
                   return const Center(
-                    child: Text('Hãy bắt đầu trao đổi về giáo trình nhé!'),
+                    child: Text('Hãy bắt đầu trao đổi về sản phẩm nhé!'),
                   );
                 }
 

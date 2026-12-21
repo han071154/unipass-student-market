@@ -9,7 +9,8 @@ import '../../services/textbook_service.dart';
 import 'chat_room_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key});
+  final VoidCallback? onGoMarket;
+  const ChatListScreen({super.key, this.onGoMarket});
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -49,14 +50,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2FF),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFD1FAE5),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.chat_bubble_outline_rounded,
-                        size: 48,
-                        color: Color(0xFF4F46E5),
+                        size: 46,
+                        color: Color(0xFF047857),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -68,11 +69,21 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
+                    const Text(
                       'Hãy mở một sản phẩm bất kỳ và bấm Nhắn tin để trao đổi với người bán.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                      style: TextStyle(color: Color(0xFF52635C), fontSize: 13),
                     ),
+                    if (widget.onGoMarket != null) ...[
+                      const SizedBox(height: 18),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(160, 44),
+                        ),
+                        onPressed: widget.onGoMarket,
+                        child: const Text('Đi tới Chợ'),
+                      ),
+                    ],
                   ],
                 ),
               ),

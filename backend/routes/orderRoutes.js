@@ -3,8 +3,9 @@ const router = express.Router();
 const {
   createOrder,
   handlePayOSWebhook,
-  confirmPayment,
+  checkPaymentStatus,
   confirmReceived,
+  disputeOrder,
   cancelOrder,
   getMyOrders,
 } = require('../controllers/orderController');
@@ -21,8 +22,10 @@ router.get('/payos-return', (req, res) => {
 
 router.get('/my', authenticateToken, getMyOrders);
 router.post('/', authenticateToken, createOrder);
-router.patch('/:id/confirm-payment', authenticateToken, confirmPayment);
+router.patch('/:id/check-payment', authenticateToken, checkPaymentStatus);
+router.patch('/:id/confirm-payment', authenticateToken, checkPaymentStatus);
 router.patch('/:id/confirm-received', authenticateToken, confirmReceived);
+router.patch('/:id/dispute', authenticateToken, disputeOrder);
 router.patch('/:id/cancel', authenticateToken, cancelOrder);
 
 module.exports = router;

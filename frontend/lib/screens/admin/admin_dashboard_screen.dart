@@ -25,6 +25,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<TextbookModel> _books = [];
   List<Map<String, dynamic>> _users = [];
   List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _banRecs = [];
 
   // Filters
   String _postStatusFilter = 'all';
@@ -50,6 +51,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           accountType: _userTypeFilter,
         ),
         _service.fetchOrders(),
+        _service.fetchBanRecommendations(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -57,6 +59,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _books = results[1] as List<TextbookModel>;
         _users = results[2] as List<Map<String, dynamic>>;
         _orders = results[3] as List<Map<String, dynamic>>;
+        _banRecs = results[4] as List<Map<String, dynamic>>;
       });
     } catch (e) {
       if (mounted) {
@@ -271,6 +274,142 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  Future<void> _openBanQueueSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.72,
+          maxChildSize: 0.92,
+          builder: (_, ctrl) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Hàng chờ đề xuất khóa tài khoản',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: _banRecs.isEmpty
+                      ? const Center(
+                          child: Text('Chưa có đề xuất khóa tài khoản nào.'),
+                        )
+                      : ListView.builder(
+                          controller: ctrl,
+                          itemCount: _banRecs.length,
+                          itemBuilder: (_, i) {
+                            final r = _banRecs[i];
+                            final book =
+                                r['textbook'] as Map<String, dynamic>?;
+                            final seller =
+                                book?['seller'] as Map<String, dynamic>?;
+                            final status = r['status']?.toString() ?? '';
+                            final isPending = status == 'ban_recommended';
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            seller?['full_name']?.toString() ??
+                                                'Tài khoản',
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                        StatusBadge(
+                                          code: status,
+                                          isReport: true,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Email: ${seller?['email'] ?? ''}\nBài liên quan: ${book?['title'] ?? ''}\nLý do: ${r['reason'] ?? ''}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                    if (isPending) ...[
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                  minimumSize:
+                                                      const Size(0, 40)),
+                                              onPressed: () async {
+                                                await _service
+                                                    .resolveBanRecommendation(
+                                                  r['id'].toString(),
+                                                  action: 'reject',
+                                                );
+                                                if (ctx.mounted) {
+                                                  Navigator.pop(ctx);
+                                                }
+                                                _loadAll();
+                                              },
+                                              child: const Text('Bác bỏ'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                minimumSize:
+                                                    const Size(0, 40),
+                                                backgroundColor:
+                                                    AppTheme.statusDangerBg,
+                                                foregroundColor:
+                                                    AppTheme.statusDangerFg,
+                                              ),
+                                              onPressed: () async {
+                                                await _service
+                                                    .resolveBanRecommendation(
+                                                  r['id'].toString(),
+                                                  action: 'approve',
+                                                );
+                                                if (ctx.mounted) {
+                                                  Navigator.pop(ctx);
+                                                }
+                                                _loadAll();
+                                              },
+                                              child:
+                                                  const Text('Đồng ý khóa'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildOverviewTab(NumberFormat fmt) {
     final chart = (_stats['daily_chart'] as List?) ?? [];
     final maxOrders = chart.fold<int>(1, (prev, e) {
@@ -286,16 +425,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Slate Navy Revenue Hero Card
+          // Mint Campus Revenue Hero Card (nền mint #10B981, chữ đậm #052E22)
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(18),
+              color: AppTheme.mint,
+              borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
               children: [
@@ -305,13 +440,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     children: [
                       const Text(
                         'Doanh thu phí sàn (5%)',
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                        style: TextStyle(
+                          color: AppTheme.onMint,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         fmt.format(_stats['total_platform_fee'] ?? 0),
                         style: const TextStyle(
-                          color: AppTheme.adminAccentBright,
+                          color: AppTheme.onMint,
                           fontSize: 28,
                           fontWeight: FontWeight.w800,
                         ),
@@ -320,7 +459,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       Text(
                         'GMV hoàn tất: ${fmt.format(_stats['total_gmv'] ?? 0)}',
                         style: const TextStyle(
-                            color: Colors.white70, fontSize: 12.5),
+                          color: AppTheme.onMint,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ],
                   ),
@@ -328,12 +469,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: AppTheme.onMint.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.account_balance_wallet_rounded,
-                    color: AppTheme.adminAccentBright,
+                    color: AppTheme.onMint,
                     size: 30,
                   ),
                 ),
@@ -388,15 +529,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => setState(() => _currentIndex = 1),
                       ),
-                    if (banRecs > 0)
+                    if (banRecs > 0 || _banRecs.isNotEmpty)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.gpp_bad_rounded,
                             color: AppTheme.accentRose),
                         title: Text(
-                            '$banRecs tài khoản bị Moderator đề xuất khóa'),
+                          banRecs > 0
+                              ? '$banRecs đề xuất khóa tài khoản chờ duyệt'
+                              : 'Lịch sử đề xuất khóa tài khoản (${_banRecs.length})',
+                        ),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => setState(() => _currentIndex = 3),
+                        onTap: _openBanQueueSheet,
                       ),
                   ],
                 ),
@@ -416,6 +560,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     'Đơn hàng 7 ngày gần nhất',
                     style:
                         TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Đếm đơn tạo mới mỗi ngày (không tính đơn đã hủy)',
+                    style:
+                        TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -910,24 +1060,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: 6,
+                        runSpacing: 4,
                         children: [
+                          RoleBadge(role: role),
                           AccountBadge(
                             accountType:
                                 u['account_type']?.toString() ?? 'student',
                             isVerified: u['is_verified'] == true,
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              role.toUpperCase(),
-                              style: const TextStyle(
-                                  fontSize: 10, fontWeight: FontWeight.w700),
-                            ),
+                            role: role,
                           ),
                         ],
                       ),
@@ -967,7 +1107,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       child: Scaffold(
         appBar: AppBar(
-          title: Text(titles[_currentIndex]),
+          title: Row(
+            children: [
+              Text(titles[_currentIndex]),
+              const SizedBox(width: 8),
+              const RoleBadge(role: 'admin'),
+            ],
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh_rounded),

@@ -26,6 +26,8 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
   List<TextbookModel> _pendingPosts = [];
   List<Map<String, dynamic>> _reports = [];
   List<Map<String, dynamic>> _verifications = [];
+  final Set<String> _failedVerImageIds = {};
+  final Map<String, int> _verImageRetrySeed = {};
 
   @override
   void initState() {
@@ -309,21 +311,32 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
                           book?['title']?.toString() ?? 'Bài đăng đã xóa',
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (book != null && book['status'] != null)
+                        StatusBadge(
+                          code: book['status'].toString(),
+                          prefix: 'Bài',
+                        ),
                       StatusBadge(
-                        code: r['status'] == 'pending'
-                            ? 'pending_approval'
-                            : (r['status'] == 'dismissed'
-                                ? 'available'
-                                : 'removed'),
+                        code: r['status']?.toString() ?? 'pending',
+                        isReport: true,
+                        prefix: 'Báo cáo',
                       ),
                     ],
                   ),
@@ -423,9 +436,13 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
         itemCount: _verifications.length,
         itemBuilder: (_, i) {
           final v = _verifications[i];
+          final verId = v['id'].toString();
           final user = v['user'] as Map<String, dynamic>?;
           final docUrl = v['document_url']?.toString() ?? '';
           final isPending = v['status'] == 'pending';
+          final hasImgError =
+              docUrl.isEmpty || _failedVerImageIds.contains(verId);
+          final retrySeed = _verImageRetrySeed[verId] ?? 0;
 
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
@@ -455,20 +472,95 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
                     style: const TextStyle(
                         fontSize: 12, color: AppTheme.textSecondary),
                   ),
-                  if (docUrl.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+                  const SizedBox(height: 10),
+                  if (docUrl.isNotEmpty)
                     GestureDetector(
-                      onTap: () => _zoomImage(docUrl),
+                      onTap: hasImgError ? null : () => _zoomImage(docUrl),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         child: CachedNetworkImage(
+                          key: ValueKey('$verId-$retrySeed'),
                           imageUrl: docUrl,
-                          height: 140,
+                          height: 150,
                           width: double.infinity,
                           fit: BoxFit.cover,
+                          placeholder: (_, __) => Container(
+                            height: 150,
+                            color: AppTheme.bgLight,
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                          errorWidget: (_, __, ___) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted &&
+                                  !_failedVerImageIds.contains(verId)) {
+                                setState(
+                                    () => _failedVerImageIds.add(verId));
+                              }
+                            });
+                            return Container(
+                              height: 150,
+                              width: double.infinity,
+                              color: AppTheme.statusDangerBg,
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Icon(Icons.broken_image_outlined,
+                                      size: 36,
+                                      color: AppTheme.statusDangerFg),
+                                  const SizedBox(height: 6),
+                                  const Text(
+                                    'Không tải được ảnh giấy tờ (404/lỗi mạng)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.statusDangerFg,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 34),
+                                    ),
+                                    icon: const Icon(Icons.refresh_rounded,
+                                        size: 16),
+                                    label: const Text('Tải lại ảnh'),
+                                    onPressed: () {
+                                      setState(() {
+                                        _failedVerImageIds.remove(verId);
+                                        _verImageRetrySeed[verId] =
+                                            retrySeed + 1;
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      height: 100,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: AppTheme.statusDangerBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Center(
+                        child: Text(
+                          'Thiếu ảnh giấy tờ xác thực',
+                          style: TextStyle(
+                            color: AppTheme.statusDangerFg,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
+                  if (!hasImgError) ...[
                     const SizedBox(height: 4),
                     const Text(
                       'Chạm vào ảnh để phóng to kiểm tra',
@@ -483,14 +575,14 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
                         Expanded(
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 42),
+                              minimumSize: const Size(0, 44),
                               foregroundColor: AppTheme.accentRose,
                             ),
                             onPressed: () async {
                               await _service.reviewVerification(
-                                v['id'].toString(),
+                                verId,
                                 action: 'reject',
-                                reason: 'Ảnh giấy tờ chưa rõ thông tin.',
+                                reason: 'Ảnh giấy tờ lỗi hoặc chưa rõ thông tin.',
                               );
                               _loadAll();
                             },
@@ -501,16 +593,17 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
                         Expanded(
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(0, 42),
-                              backgroundColor: AppTheme.modPrimary,
+                              minimumSize: const Size(0, 44),
                             ),
-                            onPressed: () async {
-                              await _service.reviewVerification(
-                                v['id'].toString(),
-                                action: 'approve',
-                              );
-                              _loadAll();
-                            },
+                            onPressed: hasImgError
+                                ? null
+                                : () async {
+                                    await _service.reviewVerification(
+                                      verId,
+                                      action: 'approve',
+                                    );
+                                    _loadAll();
+                                  },
                             child: const Text('Cấp huy hiệu'),
                           ),
                         ),
@@ -676,7 +769,13 @@ class _ModeratorDashboardScreenState extends State<ModeratorDashboardScreen> {
       ),
       child: Scaffold(
         appBar: AppBar(
-          title: Text(titles[_currentIndex]),
+          title: Row(
+            children: [
+              Text(titles[_currentIndex]),
+              const SizedBox(width: 8),
+              const RoleBadge(role: 'moderator'),
+            ],
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh_rounded),

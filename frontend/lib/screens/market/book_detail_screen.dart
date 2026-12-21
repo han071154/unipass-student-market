@@ -204,44 +204,46 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Chọn hình thức chốt đơn',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.handshake_outlined),
-              label: const Text('Giao dịch trực tiếp (COD)'),
-              onPressed: () {
-                Navigator.pop(ctx);
-                _placeOrder('cod');
-              },
-            ),
-            if (!widget.textbook.isExchange) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.qr_code_2_rounded,
-                    color: AppTheme.modPrimary),
-                label: const Text('Chuyển khoản QR PayOS (Sàn giữ hộ)'),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Chọn hình thức chốt đơn',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.handshake_outlined),
+                label: const Text('Giao dịch trực tiếp (COD)'),
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _placeOrder('payos');
+                  _placeOrder('cod');
                 },
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Lưu ý: Sàn thu phí dịch vụ 5% khi giải ngân cho người bán. Tiền chỉ được giữ hộ sau khi bạn chuyển khoản thành công.',
-                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                textAlign: TextAlign.center,
-              ),
+              if (!widget.textbook.isExchange) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.qr_code_2_rounded,
+                      color: AppTheme.mintDark),
+                  label: const Text('Chuyển khoản QR PayOS (Sàn giữ hộ)'),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _placeOrder('payos');
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Lưu ý: Sàn thu phí dịch vụ 5% khi giải ngân cho người bán. Tiền chỉ được giữ hộ sau khi máy chủ PayOS xác nhận thanh toán thành công.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

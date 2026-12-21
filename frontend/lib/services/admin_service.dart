@@ -82,4 +82,15 @@ class AdminService {
     final list = (res.data['data'] as List?) ?? [];
     return list.cast<Map<String, dynamic>>();
   }
+
+  Future<void> resolveBanRecommendation(
+    String reportId, {
+    required String action,
+    String? note,
+  }) async {
+    await _dio.patch('/admin/ban-recommendations/$reportId/resolve', data: {
+      'action': action,
+      if (note != null && note.isNotEmpty) 'note': note,
+    });
+  }
 }

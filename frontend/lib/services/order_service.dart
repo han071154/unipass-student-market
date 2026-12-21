@@ -27,8 +27,20 @@ class OrderService {
         .toList();
   }
 
-  Future<OrderModel> confirmPayment(String orderId) async {
-    final res = await _dio.patch('/orders/$orderId/confirm-payment');
+  Future<({OrderModel order, bool paid, String message})> checkPayment(
+      String orderId) async {
+    final res = await _dio.patch('/orders/$orderId/check-payment');
+    return (
+      order: OrderModel.fromJson(res.data['data'] as Map<String, dynamic>),
+      paid: res.data['paid'] == true,
+      message: res.data['message']?.toString() ?? 'Đã kiểm tra thanh toán.',
+    );
+  }
+
+  Future<OrderModel> disputeOrder(String orderId, {String? reason}) async {
+    final res = await _dio.patch('/orders/$orderId/dispute', data: {
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+    });
     return OrderModel.fromJson(res.data['data'] as Map<String, dynamic>);
   }
 

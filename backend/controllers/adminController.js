@@ -60,22 +60,29 @@ async function getDashboardStats(req, res, next) {
       .filter((o) => o.payment_method === 'payos' && o.order_status === 'paid_escrow')
       .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
 
-    // Biểu đồ 7 ngày gần nhất
+    // Biểu đồ 7 ngày gần nhất theo múi giờ Việt Nam (+07:00)
+    // Đếm tất cả đơn hàng tạo mới mỗi ngày (không tính đơn cancelled)
+    const toVnDateKey = (dateInput) => {
+      const d = new Date(dateInput);
+      const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+      return vn.toISOString().slice(0, 10);
+    };
+
     const dailyMap = {};
     const labels = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
-      d.setHours(0, 0, 0, 0);
       d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      const label = `${d.getDate()}/${d.getMonth() + 1}`;
+      const key = toVnDateKey(d);
+      const parts = key.split('-');
+      const label = `${Number(parts[2])}/${Number(parts[1])}`;
       dailyMap[key] = { date: key, label, orders_count: 0, revenue: 0, fee: 0 };
       labels.push(key);
     }
 
     for (const o of orders) {
-      if (!o.created_at) continue;
-      const key = new Date(o.created_at).toISOString().slice(0, 10);
+      if (!o.created_at || o.order_status === 'cancelled') continue;
+      const key = toVnDateKey(o.created_at);
       if (!dailyMap[key]) continue;
       dailyMap[key].orders_count += 1;
       if (o.order_status === 'completed') {
@@ -369,6 +376,7 @@ async function remindSellerBank(req, res, next) {
 
 /**
  * GET /api/admin/ban-recommendations
+ * Lấy cả đề xuất chờ xử lý và lịch sử đã xử lý
  */
 async function listBanRecommendations(req, res, next) {
   try {
@@ -380,11 +388,76 @@ async function listBanRecommendations(req, res, next) {
         textbook:textbooks (id, title, seller_id, seller:users!textbooks_seller_id_fkey(id, full_name, email, is_locked)),
         reporter:users!reports_reporter_id_fkey (id, full_name)
       `)
-      .eq('status', 'ban_recommended')
+      .in('status', ['ban_recommended', 'ban_approved', 'ban_rejected'])
       .order('created_at', { ascending: false });
 
     if (error) throw error;
     return res.json({ success: true, data: data || [] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/admin/ban-recommendations/:id/resolve
+ * action: 'approve' (khóa tài khoản) | 'reject' (bác bỏ đề xuất)
+ */
+async function resolveBanRecommendation(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { action, note } = req.body || {};
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Hành động phải là approve hoặc reject.',
+      });
+    }
+
+    const supabase = getSupabaseClient();
+    const { data: report, error: findErr } = await supabase
+      .from('reports')
+      .select('*, textbook:textbooks(id, title, seller_id)')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (findErr) throw findErr;
+    if (!report) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đề xuất.' });
+    }
+
+    const nextStatus = action === 'approve' ? 'ban_approved' : 'ban_rejected';
+    const { data: updated, error } = await supabase
+      .from('reports')
+      .update({
+        status: nextStatus,
+        resolved_by: req.user.id,
+        moderator_note: note ? note.trim() : report.moderator_note,
+        resolved_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    if (action === 'approve' && report.textbook?.seller_id) {
+      await supabase
+        .from('users')
+        .update({
+          is_locked: true,
+          lock_reason: note ? note.trim() : report.reason,
+        })
+        .eq('id', report.textbook.seller_id);
+    }
+
+    return res.json({
+      success: true,
+      message:
+        action === 'approve'
+          ? 'Đã đồng ý và khóa tài khoản vi phạm.'
+          : 'Đã bác bỏ đề xuất khóa tài khoản.',
+      data: updated,
+    });
   } catch (err) {
     return next(err);
   }
@@ -399,4 +472,5 @@ module.exports = {
   markOrderDisbursed,
   remindSellerBank,
   listBanRecommendations,
+  resolveBanRecommendation,
 };

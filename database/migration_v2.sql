@@ -44,7 +44,7 @@ ALTER TABLE orders
 
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_order_status_check;
 ALTER TABLE orders ADD CONSTRAINT orders_order_status_check
-  CHECK (order_status IN ('pending_payment', 'paid_escrow', 'waiting_payout', 'pending', 'confirmed', 'completed', 'cancelled'));
+  CHECK (order_status IN ('pending_payment', 'paid_escrow', 'waiting_payout', 'disputed', 'pending', 'confirmed', 'completed', 'cancelled'));
 
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_status_check;
 ALTER TABLE orders ADD CONSTRAINT orders_payment_status_check

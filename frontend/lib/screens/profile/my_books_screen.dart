@@ -159,17 +159,21 @@ class _MyBooksScreenState extends State<MyBooksScreen> {
     final currencyFmt = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
 
     return DefaultTabController(
-      length: 2,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Tin tôi đăng'),
           bottom: const TabBar(
-            indicatorColor: AppTheme.userPrimary,
-            labelColor: AppTheme.userPrimary,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            indicatorColor: AppTheme.mintDark,
+            labelColor: AppTheme.mintDark,
             unselectedLabelColor: AppTheme.textSecondary,
             tabs: [
-              Tab(text: 'Đang hoạt động'),
-              Tab(text: 'Đã bán / Đã ẩn'),
+              Tab(text: 'Đang bán'),
+              Tab(text: 'Chờ duyệt'),
+              Tab(text: 'Bị từ chối'),
+              Tab(text: 'Đã bán / ẩn'),
             ],
           ),
         ),
@@ -180,22 +184,23 @@ class _MyBooksScreenState extends State<MyBooksScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             final allBooks = snapshot.data ?? [];
-            final active = allBooks
-                .where((b) =>
-                    b.status == 'available' ||
-                    b.status == 'pending_approval' ||
-                    b.status == 'reserved')
+            final selling = allBooks
+                .where((b) => b.status == 'available' || b.status == 'reserved')
                 .toList();
+            final pending = allBooks
+                .where((b) => b.status == 'pending_approval')
+                .toList();
+            final rejected =
+                allBooks.where((b) => b.status == 'rejected').toList();
             final closed = allBooks
-                .where((b) =>
-                    b.status == 'sold' ||
-                    b.status == 'rejected' ||
-                    b.status == 'removed')
+                .where((b) => b.status == 'sold' || b.status == 'removed')
                 .toList();
 
             return TabBarView(
               children: [
-                _buildList(active, currencyFmt),
+                _buildList(selling, currencyFmt),
+                _buildList(pending, currencyFmt),
+                _buildList(rejected, currencyFmt),
                 _buildList(closed, currencyFmt),
               ],
             );
