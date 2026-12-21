@@ -167,7 +167,9 @@ class _MainShellState extends State<_MainShell> {
                   'Vui lòng đăng nhập để đăng bán đồ cũ hoặc trao đổi giáo trình.',
             ),
       isAuthenticated
-          ? const ChatListScreen()
+          ? ChatListScreen(
+              onGoMarket: () => setState(() => _currentIndex = 0),
+            )
           : const _LoginRequiredPrompt(
               icon: Icons.chat_bubble_outline_rounded,
               title: 'Tin nhắn',
@@ -326,6 +328,7 @@ class _ProfileMenuScreen extends StatelessWidget {
                                 AccountBadge(
                                   accountType: user.accountType,
                                   isVerified: user.isVerified,
+                                  role: user.role,
                                 ),
                             ],
                           ),

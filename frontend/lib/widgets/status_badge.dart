@@ -1,58 +1,111 @@
 import 'package:flutter/material.dart';
+import '../config/app_theme.dart';
 
-/// Badge trạng thái sản phẩm & đơn hàng — 100% tiếng Việt thống nhất
+/// Badge trạng thái sản phẩm, đơn hàng và báo cáo theo bảng màu Mint Campus
 class StatusBadge extends StatelessWidget {
   final String code;
   final bool isOrder;
+  final bool isReport;
+  final String? prefix;
 
   const StatusBadge({
     super.key,
     required this.code,
     this.isOrder = false,
+    this.isReport = false,
+    this.prefix,
   });
 
   static ({String label, Color bg, Color fg}) resolve(
     String code, {
     bool isOrder = false,
+    bool isReport = false,
   }) {
+    if (isReport) {
+      switch (code) {
+        case 'pending':
+          return (
+            label: 'Chờ xử lý',
+            bg: AppTheme.statusWarningBg,
+            fg: AppTheme.statusWarningFg,
+          );
+        case 'dismissed':
+          return (
+            label: 'Đã bỏ qua',
+            bg: AppTheme.statusMutedBg,
+            fg: AppTheme.statusMutedFg,
+          );
+        case 'removed':
+          return (
+            label: 'Đã gỡ bài',
+            bg: AppTheme.statusDangerBg,
+            fg: AppTheme.statusDangerFg,
+          );
+        case 'ban_recommended':
+          return (
+            label: 'Chờ Admin duyệt khóa',
+            bg: AppTheme.statusDangerBg,
+            fg: AppTheme.statusDangerFg,
+          );
+        case 'ban_approved':
+          return (
+            label: 'Đã khóa tài khoản',
+            bg: AppTheme.statusDangerBg,
+            fg: AppTheme.statusDangerFg,
+          );
+        case 'ban_rejected':
+          return (
+            label: 'Admin bác bỏ',
+            bg: AppTheme.statusMutedBg,
+            fg: AppTheme.statusMutedFg,
+          );
+      }
+    }
+
     if (isOrder) {
       switch (code) {
         case 'pending_payment':
           return (
             label: 'Chờ thanh toán',
-            bg: const Color(0xFFFEF3C7),
-            fg: const Color(0xFFB45309),
+            bg: AppTheme.statusWarningBg,
+            fg: AppTheme.statusWarningFg,
           );
         case 'paid_escrow':
           return (
             label: 'Sàn đang giữ hộ',
-            bg: const Color(0xFFE0F2FE),
-            fg: const Color(0xFF0369A1),
+            bg: AppTheme.statusSuccessBg,
+            fg: AppTheme.statusSuccessFg,
           );
         case 'waiting_payout':
           return (
             label: 'Chờ giải ngân',
-            bg: const Color(0xFFEDE9FE),
-            fg: const Color(0xFF6D28D9),
+            bg: AppTheme.statusWarningBg,
+            fg: AppTheme.statusWarningFg,
+          );
+        case 'disputed':
+          return (
+            label: 'Đang khiếu nại',
+            bg: AppTheme.statusDangerBg,
+            fg: AppTheme.statusDangerFg,
           );
         case 'confirmed':
         case 'pending':
           return (
             label: 'Đang giao dịch',
-            bg: const Color(0xFFFEF3C7),
-            fg: const Color(0xFFB45309),
+            bg: AppTheme.statusWarningBg,
+            fg: AppTheme.statusWarningFg,
           );
         case 'completed':
           return (
             label: 'Hoàn thành',
-            bg: const Color(0xFFDCFCE7),
-            fg: const Color(0xFF15803D),
+            bg: AppTheme.statusSuccessBg,
+            fg: AppTheme.statusSuccessFg,
           );
         case 'cancelled':
           return (
             label: 'Đã hủy',
-            bg: const Color(0xFFFEE2E2),
-            fg: const Color(0xFFB91C1C),
+            bg: AppTheme.statusDangerBg,
+            fg: AppTheme.statusDangerFg,
           );
       }
     }
@@ -61,59 +114,59 @@ class StatusBadge extends StatelessWidget {
       case 'pending_approval':
         return (
           label: 'Chờ kiểm duyệt',
-          bg: const Color(0xFFE0F2FE),
-          fg: const Color(0xFF0369A1),
+          bg: AppTheme.statusWarningBg,
+          fg: AppTheme.statusWarningFg,
         );
       case 'available':
         return (
           label: 'Đang bán',
-          bg: const Color(0xFFDCFCE7),
-          fg: const Color(0xFF15803D),
+          bg: AppTheme.statusSuccessBg,
+          fg: AppTheme.statusSuccessFg,
         );
       case 'reserved':
         return (
           label: 'Đang giao dịch',
-          bg: const Color(0xFFFEF3C7),
-          fg: const Color(0xFFB45309),
+          bg: AppTheme.statusWarningBg,
+          fg: AppTheme.statusWarningFg,
         );
       case 'sold':
         return (
           label: 'Đã bán',
-          bg: const Color(0xFFF1F5F9),
-          fg: const Color(0xFF475569),
+          bg: AppTheme.statusMutedBg,
+          fg: AppTheme.statusMutedFg,
         );
       case 'rejected':
         return (
           label: 'Bị từ chối',
-          bg: const Color(0xFFFEE2E2),
-          fg: const Color(0xFFB91C1C),
+          bg: AppTheme.statusDangerBg,
+          fg: AppTheme.statusDangerFg,
         );
       case 'removed':
         return (
           label: 'Đã gỡ',
-          bg: const Color(0xFFFEE2E2),
-          fg: const Color(0xFF991B1B),
+          bg: AppTheme.statusDangerBg,
+          fg: AppTheme.statusDangerFg,
         );
       default:
         return (
           label: code,
-          bg: const Color(0xFFF1F5F9),
-          fg: const Color(0xFF475569),
+          bg: AppTheme.statusMutedBg,
+          fg: AppTheme.statusMutedFg,
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = resolve(code, isOrder: isOrder);
+    final s = resolve(code, isOrder: isOrder, isReport: isReport);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: s.bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        s.label,
+        prefix != null ? '$prefix: ${s.label}' : s.label,
         style: TextStyle(
           color: s.fg,
           fontSize: 11,
@@ -124,21 +177,65 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
-/// Huy hiệu xác thực theo account_type: student / alumni / general
+/// Nhãn vai trò tách riêng khỏi loại tài khoản & xác thực
+class RoleBadge extends StatelessWidget {
+  final String role;
+  const RoleBadge({super.key, required this.role});
+
+  @override
+  Widget build(BuildContext context) {
+    late String label;
+    late Color bg;
+    late Color fg;
+    switch (role) {
+      case 'admin':
+        label = 'ADMIN';
+        bg = AppTheme.mintLight;
+        fg = AppTheme.onMint;
+        break;
+      case 'moderator':
+        label = 'MODERATOR';
+        bg = AppTheme.statusWarningBg;
+        fg = AppTheme.statusWarningFg;
+        break;
+      default:
+        label = 'THÀNH VIÊN';
+        bg = AppTheme.statusMutedBg;
+        fg = AppTheme.statusMutedFg;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: fg, fontSize: 10.5, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+/// Huy hiệu xác thực theo account_type — KHÔNG gắn "Sinh viên" cho Admin hoặc tài khoản chưa rõ
 class AccountBadge extends StatelessWidget {
   final String accountType;
   final bool isVerified;
+  final String? role;
   final bool compact;
 
   const AccountBadge({
     super.key,
     required this.accountType,
     required this.isVerified,
+    this.role,
     this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (role == 'admin') return const SizedBox.shrink();
     if (!isVerified && compact) return const SizedBox.shrink();
 
     late Color bg;
@@ -148,32 +245,32 @@ class AccountBadge extends StatelessWidget {
 
     switch (accountType) {
       case 'alumni':
-        bg = const Color(0xFFE0F2FE);
-        fg = const Color(0xFF0284C7);
-        label = isVerified ? 'Cựu SV' : 'Cựu SV (chưa XT)';
+        bg = AppTheme.statusSuccessBg;
+        fg = AppTheme.statusSuccessFg;
+        label = isVerified ? 'Cựu SV đã XT' : 'Cựu SV';
         break;
       case 'general':
-        bg = const Color(0xFFFEF3C7);
-        fg = const Color(0xFFB45309);
+        bg = AppTheme.statusWarningBg;
+        fg = AppTheme.statusWarningFg;
         label = isVerified ? 'Cá nhân xác thực' : 'Người dùng ngoài';
         break;
       default:
-        bg = const Color(0xFFDCFCE7);
-        fg = const Color(0xFF15803D);
-        label = isVerified ? 'SV Đã xác thực' : 'Sinh viên';
+        bg = AppTheme.statusSuccessBg;
+        fg = AppTheme.statusSuccessFg;
+        label = isVerified ? 'SV đã xác thực' : 'Sinh viên';
     }
 
     if (!isVerified) {
-      bg = const Color(0xFFF1F5F9);
-      fg = const Color(0xFF64748B);
+      bg = AppTheme.statusMutedBg;
+      fg = AppTheme.statusMutedFg;
       icon = Icons.person_outline_rounded;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -185,7 +282,7 @@ class AccountBadge extends StatelessWidget {
               label,
               style: TextStyle(
                 color: fg,
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),

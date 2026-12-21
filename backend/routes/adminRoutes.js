@@ -9,6 +9,7 @@ const {
   markOrderDisbursed,
   remindSellerBank,
   listBanRecommendations,
+  resolveBanRecommendation,
 } = require('../controllers/adminController');
 const {
   authenticateToken,
@@ -25,5 +26,6 @@ router.get('/orders', listAllOrders);
 router.patch('/orders/:id/disburse', markOrderDisbursed);
 router.post('/orders/:id/remind-bank', remindSellerBank);
 router.get('/ban-recommendations', listBanRecommendations);
+router.patch('/ban-recommendations/:id/resolve', resolveBanRecommendation);
 
 module.exports = router;

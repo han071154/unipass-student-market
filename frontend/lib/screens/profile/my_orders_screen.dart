@@ -55,111 +55,109 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Thanh toán QR PayOS (Mô phỏng)',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Chưa cấu hình key PayOS thật trong backend/.env nên hiển thị mã thử nghiệm.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.borderLight),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.qr_code_2_rounded,
-                      size: 160,
-                      color: AppTheme.textPrimary,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      fmt.format(o.amount),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.userPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Nội dung: UNIPASS ${o.id.substring(0, 6).toUpperCase()}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Đóng'),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      try {
-                        await _service.confirmPayment(o.id);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Đã xác nhận thanh toán! Sàn đang giữ tiền hộ (Escrow).',
-                              ),
-                            ),
-                          );
-                        }
-                        _reload();
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Lỗi xác nhận: $e')),
-                          );
-                        }
-                      }
-                    },
-                    child: const Text('Đã chuyển khoản'),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Thanh toán QR PayOS (Chờ cấu hình)',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Chưa có khóa PayOS thật trong backend/.env. Hệ thống chỉ chuyển sang Giữ hộ khi webhook PayOS hoặc máy chủ PayOS xác nhận PAID.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.bgLight,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.borderLight),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_2_rounded,
+                        size: 160,
+                        color: AppTheme.textPrimary,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        fmt.format(o.amount),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.mintDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Nội dung: UNIPASS ${o.id.substring(0, 6).toUpperCase()}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Đóng'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        try {
+                          final result = await _service.checkPayment(o.id);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(result.message)),
+                            );
+                          }
+                          _reload();
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Lỗi kiểm tra: $e')),
+                            );
+                          }
+                        }
+                      },
+                      child: const Text('Kiểm tra thanh toán'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -366,20 +364,24 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                 if (isBuyer && isPendingPayment) ...[
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
-                      backgroundColor: AppTheme.modPrimary,
+                      minimumSize: const Size(0, 42),
                     ),
                     icon: const Icon(Icons.qr_code_2_rounded, size: 18),
                     label: const Text('Mở mã QR PayOS'),
                     onPressed: () => _openPayosQr(o, fmt),
                   ),
                   OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                    icon: const Icon(Icons.check_circle_outline, size: 18),
-                    label: const Text('Tôi đã chuyển khoản'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+                    icon: const Icon(Icons.sync_rounded, size: 18),
+                    label: const Text('Kiểm tra thanh toán'),
                     onPressed: () async {
                       try {
-                        await _service.confirmPayment(o.id);
+                        final result = await _service.checkPayment(o.id);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(result.message)),
+                          );
+                        }
                         _reload();
                       } catch (e) {
                         if (mounted) {
@@ -400,17 +402,40 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
                   ),
                 ],
 
-                // Nút "Đã nhận được hàng" CHỈ hiện khi paid_escrow (PayOS) hoặc confirmed (COD)
-                if (isBuyer && (isPaidEscrow || (!isPayos && (o.orderStatus == 'confirmed' || o.orderStatus == 'pending'))))
+                // Nút "Đã nhận hàng" & "Khiếu nại" CHỈ hiện khi paid_escrow (PayOS) hoặc confirmed (COD)
+                if (isBuyer && (isPaidEscrow || (!isPayos && (o.orderStatus == 'confirmed' || o.orderStatus == 'pending')))) ...[
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40)),
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 42)),
                     icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                    label: const Text('Đã nhận được hàng'),
+                    label: const Text('Đã nhận hàng'),
                     onPressed: () async {
                       await _service.confirmReceived(o.id);
                       _reload();
                     },
                   ),
+                  if (isPayos && isPaidEscrow)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                        foregroundColor: AppTheme.statusDangerFg,
+                      ),
+                      icon: const Icon(Icons.report_problem_outlined, size: 18),
+                      label: const Text('Khiếu nại'),
+                      onPressed: () async {
+                        await _service.disputeOrder(o.id,
+                            reason: 'Chưa nhận được hàng hoặc hàng không đúng mô tả');
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'Đã gửi khiếu nại. Sàn tạm giữ tiền để Admin xử lý.'),
+                            ),
+                          );
+                        }
+                        _reload();
+                      },
+                    ),
+                ],
 
                 // Mở khóa đánh giá cho cả 2 bên sau khi completed
                 if (isCompleted)

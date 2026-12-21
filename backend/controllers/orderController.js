@@ -75,6 +75,23 @@ async function createOrder(req, res, next) {
       });
     }
 
+    // Khóa bài nguyên tử (atomic) để tránh 2 người chốt cùng 1 món
+    const { data: lockedBook, error: lockErr } = await supabase
+      .from('textbooks')
+      .update({ status: 'reserved' })
+      .eq('id', book.id)
+      .eq('status', 'available')
+      .select('id')
+      .maybeSingle();
+
+    if (lockErr) throw lockErr;
+    if (!lockedBook) {
+      return res.status(409).json({
+        success: false,
+        message: 'Món này đang giao dịch với người khác.',
+      });
+    }
+
     let payos_order_code = null;
     let checkout_url = null;
     let qr_code = null;
@@ -125,12 +142,14 @@ async function createOrder(req, res, next) {
       .select('*')
       .single();
 
-    if (orderErr) throw orderErr;
-
-    await supabase
-      .from('textbooks')
-      .update({ status: 'reserved' })
-      .eq('id', book.id);
+    if (orderErr) {
+      // Mở lại bài nếu tạo đơn lỗi
+      await supabase
+        .from('textbooks')
+        .update({ status: 'available' })
+        .eq('id', book.id);
+      throw orderErr;
+    }
 
     if (payment_method === 'cod') {
       await notifyUser(
@@ -227,10 +246,12 @@ async function handlePayOSWebhook(req, res, next) {
 }
 
 /**
- * PATCH /api/orders/:id/confirm-payment
- * Dùng để xác nhận đã thanh toán PayOS (hỗ trợ test local khi webhook chưa public)
+ * PATCH /api/orders/:id/check-payment (và /confirm-payment)
+ * CHỈ đổi sang paid_escrow nếu đã được webhook PayOS xác minh chữ ký
+ * HOẶC server truy vấn trực tiếp PayOS trả về trạng thái PAID.
+ * Tuyệt đối không cho phép client tự xác nhận đã thanh toán khi chưa trả tiền.
  */
-async function confirmPayment(req, res, next) {
+async function checkPaymentStatus(req, res, next) {
   try {
     const { id } = req.params;
     const supabase = getSupabaseClient();
@@ -246,33 +267,124 @@ async function confirmPayment(req, res, next) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
     }
 
-    const canConfirm =
-      order.buyer_id === req.user.id || req.user.role === 'admin';
-    if (!canConfirm) {
+    const canAccess =
+      order.buyer_id === req.user.id ||
+      order.seller_id === req.user.id ||
+      req.user.role === 'admin';
+    if (!canAccess) {
       return res.status(403).json({
         success: false,
-        message: 'Bạn không có quyền xác nhận thanh toán cho đơn này.',
+        message: 'Bạn không có quyền kiểm tra đơn hàng này.',
       });
     }
 
     if (order.payment_method !== 'payos') {
       return res.status(400).json({
         success: false,
-        message: 'Chỉ áp dụng cho đơn thanh toán PayOS.',
+        message: 'Chỉ áp dụng kiểm tra cho đơn thanh toán PayOS.',
       });
     }
 
-    if (order.order_status !== 'pending_payment' && order.order_status !== 'pending') {
-      return res.status(400).json({
-        success: false,
-        message: 'Đơn hàng này không ở trạng thái chờ thanh toán.',
+    if (order.payment_status === 'paid') {
+      return res.json({
+        success: true,
+        paid: true,
+        message: 'Đơn hàng đã thanh toán thành công (Sàn đang giữ hộ).',
+        data: order,
       });
     }
 
-    const updated = await markOrderPaidEscrow(supabase, order);
+    const payos = getPayOSClient();
+    if (!payos || !order.payos_order_code) {
+      return res.json({
+        success: true,
+        paid: false,
+        message:
+          'Chưa nhận được thanh toán. Hệ thống chỉ xác nhận khi webhook PayOS hoặc máy chủ PayOS báo PAID.',
+        data: order,
+      });
+    }
+
+    const info = await payos.getPaymentLinkInformation(order.payos_order_code);
+    if (info && String(info.status).toUpperCase() === 'PAID') {
+      const updated = await markOrderPaidEscrow(supabase, order);
+      return res.json({
+        success: true,
+        paid: true,
+        message: 'PayOS xác nhận đã thanh toán! Tiền đang được Sàn giữ hộ.',
+        data: updated,
+      });
+    }
+
     return res.json({
       success: true,
-      message: 'Đã xác nhận thanh toán! Tiền đang được Sàn giữ hộ (Escrow).',
+      paid: false,
+      message: 'Đơn hàng vẫn đang chờ thanh toán trên PayOS.',
+      data: order,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * PATCH /api/orders/:id/dispute
+ * Người mua gửi khiếu nại -> giữ tiền tại Sàn, không chuyển sang hàng chờ giải ngân
+ */
+async function disputeOrder(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { reason } = req.body || {};
+    const supabase = getSupabaseClient();
+
+    const { data: order, error: findErr } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (findErr) throw findErr;
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+    }
+
+    if (order.buyer_id !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Chỉ người mua mới có thể gửi khiếu nại cho đơn này.',
+      });
+    }
+
+    if (order.order_status !== 'paid_escrow' && order.order_status !== 'confirmed') {
+      return res.status(400).json({
+        success: false,
+        message: 'Chỉ có thể khiếu nại khi đơn đang trong quá trình giao hàng.',
+      });
+    }
+
+    const { data: updated, error } = await supabase
+      .from('orders')
+      .update({
+        order_status: 'disputed',
+        payout_status: 'none',
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    await notifyUser(
+      supabase,
+      order.seller_id,
+      'Đơn hàng có khiếu nại',
+      `Người mua đã gửi khiếu nại${reason ? `: ${reason}` : '.'} Tiền tạm thời được Sàn giữ lại để xử lý.`,
+      'warning'
+    );
+
+    return res.json({
+      success: true,
+      message: 'Đã gửi khiếu nại. Sàn sẽ giữ tiền lại cho đến khi Admin giải quyết.',
       data: updated,
     });
   } catch (err) {
@@ -501,8 +613,10 @@ async function getMyOrders(req, res, next) {
 module.exports = {
   createOrder,
   handlePayOSWebhook,
-  confirmPayment,
+  confirmPayment: checkPaymentStatus,
+  checkPaymentStatus,
   confirmReceived,
+  disputeOrder,
   cancelOrder,
   getMyOrders,
 };

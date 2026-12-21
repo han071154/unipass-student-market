@@ -24,18 +24,14 @@ class BookCard extends StatelessWidget {
     final isGeneral = textbook.seller?.accountType == 'general';
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: isDark ? AppTheme.surfaceDark : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark ? AppTheme.borderDark : AppTheme.borderLight,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
+    return Material(
+      color: isDark ? AppTheme.surfaceDark : Colors.white,
+      elevation: 3,
+      shadowColor: AppTheme.textPrimary.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -65,7 +61,7 @@ class BookCard extends StatelessWidget {
                             color: AppTheme.textSecondary,
                           ),
                   ),
-                  // Glassmorphism condition badge (top-left)
+                  // Nhãn độ mới tông vàng nhấn (#FBBF24) theo Mint Campus
                   Positioned(
                     top: 8,
                     left: 8,
@@ -75,15 +71,15 @@ class BookCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppTheme.accentYellow,
+                        borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         'Mới ${textbook.conditionPercent}%',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppTheme.onMint,
                           fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
